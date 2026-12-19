@@ -27,13 +27,14 @@ eq(w.length, 12);
 eq([w[11][0], w[11][6], w[0][0]], ['2026-12-14', '2026-12-20', '2026-09-28']);
 
 // The game
-eq(play([], '2026-12-18'), { xp: 0, level: 1, into: 0, next: 60, rank: 'E', stats: { STR: 0, AGI: 0, VIT: 0, INT: 0, WIS: 0 }, quests: 0, questToday: false, titles: [] });
+const none = play([], '2026-12-18');
+eq([none.xp, none.level, none.into, none.next, none.rank, none.class, none.quests, none.questToday, none.boss.hp, none.bosses, none.titles], [0, 1, 0, 60, 'E', null, 0, false, 0, 0, []]);
 const three = play([habit(done)], '2026-12-17'); // ticks 10 + 11 + 12, three quests 3 x 25
 eq([three.xp, three.level, three.into, three.next, three.quests, three.questToday], [108, 2, 48, 80, 3, true]);
 eq(three.titles, ['First Step']);
 eq(xpToday(habit(done), '2026-12-18'), 13); // day 4 of the streak, before ticking
 eq(xpToday(habit([...done, '2026-12-18']), '2026-12-18'), 13); // and after
-eq(play([habit(run('2026-11-01', 30))], '2026-11-30').titles, ['First Step', 'Week Warrior', 'Quest Clearer', 'Iron Will']);
+eq(play([habit(run('2026-11-01', 30))], '2026-11-30').titles, ['First Step', 'Week Warrior', 'Quest Clearer', 'Boss Hunter', 'Iron Will']);
 
 // A habit only counts for the quest from the day it was added, so adding one never takes past XP away.
 const a = habit(['2026-12-15', '2026-12-16'], '2026-12-15');
@@ -43,8 +44,27 @@ eq(play([a, habit([], '2026-12-17')], '2026-12-17').xp, play([a], '2026-12-17').
 eq(play([a, b], '2026-12-17').stats, { STR: 2, AGI: 0, VIT: 0, INT: 1, WIS: 0 });
 
 eq([rankOf(1), rankOf(9), rankOf(10), rankOf(49), rankOf(50), rankOf(80)], ['E', 'E', 'D', 'A', 'S', 'S']);
-// 29 straight days: 10 XP short of level 10; ticking day 30 makes rank D.
-eq([play([habit(run('2026-11-19', 29))], '2026-12-18')].map(g => [g.xp, g.level, g.rank]), [[1250, 9, 'E']]);
-eq([play([habit(run('2026-11-19', 30))], '2026-12-18')].map(g => [g.xp, g.level, g.rank]), [[1295, 10, 'D']]);
+// 29 straight days from a Thursday: 525 tick XP + 29 quests + bosses (30 for the 4-day first week, then 3 x 50).
+eq([play([habit(run('2026-11-19', 29))], '2026-12-18')].map(g => [g.xp, g.level, g.rank, g.bosses]), [[1430, 10, 'D', 4]]);
+// Day 30 adds 20 + a quest + the 5th hit on this week's boss.
+eq([play([habit(run('2026-11-19', 30))], '2026-12-18')].map(g => [g.xp, g.level, g.rank, g.bosses]), [[1525, 11, 'D', 5]]);
+
+// Weekly boss: 5 HP a habit, every tick that week hits it once, 10 XP an HP when it falls.
+const mon = '2026-12-14';
+const four = play([habit(run(mon, 4), mon)], '2026-12-18');
+eq([four.boss.hp, four.boss.hits, four.boss.won, four.boss.reward, four.boss.left, four.xp], [5, 4, false, 50, 3, 146]);
+const beaten = [habit(run(mon, 5), mon)];
+const five = play(beaten, '2026-12-18');
+eq([five.boss.won, five.bosses, five.xp], [true, 1, 60 + 5 * 25 + 50]);
+// A habit added mid-week joins next week's fight, so it can't revive a beaten boss; its ticks still hit.
+eq(play([...beaten, habit([], '2026-12-18')], '2026-12-18').boss, five.boss);
+eq(play([habit(run(mon, 3), mon), habit(['2026-12-17', '2026-12-18'], '2026-12-17')], '2026-12-18').boss.won, true);
+eq(play([habit([], '2026-12-18')], '2026-12-18').boss.hp, 3); // the first week only counts the days left
+eq(play([], '2026-12-21').boss.name === none.boss.name, false); // a new boss every week
+
+// From level 5 the top stat gives a class.
+eq(three.class, null);
+const mage = play([habit(run('2026-12-07', 10), '2026-12-07', 'INT')], '2026-12-16');
+eq([mage.level, mage.top, mage.class], [5, 'INT', 'Mage']);
 
 console.log('habits: all checks pass');

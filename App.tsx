@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Haptics from 'expo-haptics';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Animated, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  bestStreak, currentStreak, Game, Habit, play, QUEST_XP, Stat, STATS, TITLES, todayKey, toggle, weeks, xpToday,
+  bestStreak, CLASS_LEVEL, currentStreak, Game, Habit, play, QUEST_XP, Stat, STATS, TITLES, todayKey, toggle, weeks, xpToday,
 } from './habits';
 
 const KEY = 'habits.v1';
@@ -33,6 +34,7 @@ function Tracker() {
   const [name, setName] = useState('');
   const [stat, setStat] = useState<Stat>('STR');
   const [note, setNote] = useState<Note | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const game = useMemo(() => play(habits, today), [habits, today]);
   const seen = useRef<Game | null>(null);
   const ticked = useRef(false);
@@ -66,14 +68,21 @@ function Tracker() {
     if (!before || !announce || game.xp <= before.xp) return;
     const gained = `+${game.xp - before.xp} XP`;
     const title = game.titles.find(t => !before.titles.includes(t));
+    const beat = game.boss.won && !before.boss.won ? `${game.boss.name} defeated` : '';
+    const unlocked = game.class && !before.class ? `Class ${game.class}` : '';
+    const also = (...bits: string[]) => [...bits, gained].filter(Boolean).join(' · ');
     const id = Date.now();
-    setNote(
-      game.rank !== before.rank ? { id, kicker: 'RANK UP', big: `Rank ${game.rank}`, small: `Level ${game.level} · ${gained}` }
-      : game.level > before.level ? { id, kicker: 'LEVEL UP', big: `Level ${game.level}`, small: gained }
+    const next: Note =
+      game.rank !== before.rank ? { id, kicker: 'RANK UP', big: `Rank ${game.rank}`, small: also(`Level ${game.level}`, unlocked, beat) }
+      : game.level > before.level ? { id, kicker: 'LEVEL UP', big: `Level ${game.level}`, small: also(unlocked, beat) }
+      : beat ? { id, kicker: 'BOSS DEFEATED', big: game.boss.name, small: gained }
       : title ? { id, kicker: 'NEW TITLE', big: title, small: gained }
       : game.questToday && !before.questToday ? { id, kicker: 'DAILY QUEST CLEARED', big: gained }
-      : { id, big: gained },
-    );
+      : { id, big: gained };
+    setNote(next);
+    // On a phone a tick also buzzes, harder for the big moments.
+    if (NATIVE && next.kicker) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    else if (NATIVE) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   }, [game, loaded]);
 
   useEffect(() => {
@@ -94,6 +103,19 @@ function Tracker() {
     setHabits(hs => [...hs, { id: Date.now().toString(36), name: n, stat, created: today, done: [] }]);
     setName('');
   };
+  const rename = (id: string, to: string) => {
+    const n = to.trim();
+    if (n) setHabits(hs => hs.map(h => (h.id === id ? { ...h, name: n } : h)));
+    setEditing(null);
+  };
+  const move = (id: string, by: number) =>
+    setHabits(hs => {
+      const i = hs.findIndex(h => h.id === id), j = i + by;
+      if (i < 0 || j < 0 || j >= hs.length) return hs;
+      const next = [...hs];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
   const remove = (h: Habit) => {
     const go = () => setHabits(hs => hs.filter(x => x.id !== h.id));
     if (Platform.OS === 'web') return window.confirm(`Delete "${h.name}" with its history and XP?`) && go(); // Alert does nothing on web
@@ -108,6 +130,7 @@ function Tracker() {
   const date = new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   const doneToday = habits.filter(h => h.done.includes(today)).length;
   const top = Math.max(...Object.values(game.stats), 10);
+  const hpLeft = game.boss.hp - game.boss.hits;
 
   return (
     <View style={s.screen}>
@@ -122,7 +145,7 @@ function Tracker() {
           <View style={s.row}>
             <View style={s.grow}>
               <Text style={s.level} accessibilityRole="header">Level {game.level}</Text>
-              <Text style={s.meta}>{game.titles[game.titles.length - 1] ?? 'No title yet'}</Text>
+              <Text style={s.meta}>{[game.class, game.titles[game.titles.length - 1]].filter(Boolean).join(' · ') || 'No title yet'}</Text>
             </View>
             <View style={[s.rank, game.rank === 'S' && s.glow]} accessibilityLabel={`Rank ${game.rank}`}>
               <Text style={s.rankLetter}>{game.rank}</Text>
@@ -144,6 +167,9 @@ function Tracker() {
               </View>
             ))}
           </View>
+          <Text style={s.small}>
+            {game.class ? `Class ${game.class}, from your top stat ${game.top}.` : `At level ${CLASS_LEVEL} your top stat gives you a class.`}
+          </Text>
         </View>
 
         {habits.length > 0 && (
@@ -162,8 +188,38 @@ function Tracker() {
           </View>
         )}
 
-        {habits.map(h => (
-          <Card key={h.id} habit={h} today={today} onTick={day => tick(h.id, day)} onStat={() => cycle(h.id)} onRemove={() => remove(h)} />
+        {game.boss.hp > 0 && (
+          <View style={[s.panel, game.boss.won && s.cleared]}>
+            <View style={s.row}>
+              <Text style={[s.kicker, s.grow]}>WEEKLY BOSS</Text>
+              <Text style={s.reward}>{game.boss.won ? 'DEFEATED' : `+${game.boss.reward} XP`}</Text>
+            </View>
+            <Text style={s.questText}>{game.boss.name}</Text>
+            <View style={s.bar}>
+              <View style={[s.fill, { width: `${(hpLeft / game.boss.hp) * 100}%` }]} />
+            </View>
+            <Text style={s.meta}>
+              {game.boss.won
+                ? `A new boss comes on Monday · ${game.bosses} defeated`
+                : `${hpLeft} of ${game.boss.hp} HP left · ${game.boss.left === 1 ? 'last day' : `${game.boss.left} days left`} · ${game.bosses} defeated`}
+            </Text>
+            <Text style={s.small}>Every tick this week hits it once.</Text>
+          </View>
+        )}
+
+        {habits.map((h, i) => (
+          <Card key={h.id} habit={h} today={today} onTick={day => tick(h.id, day)} onStat={() => cycle(h.id)} onEdit={() => setEditing(h.id)}>
+            {editing === h.id && (
+              <Edit
+                habit={h}
+                first={i === 0}
+                last={i === habits.length - 1}
+                onDone={to => rename(h.id, to)}
+                onMove={by => move(h.id, by)}
+                onRemove={() => remove(h)}
+              />
+            )}
+          </Card>
         ))}
 
         <View style={s.addRow}>
@@ -216,42 +272,47 @@ function Tracker() {
             );
           })}
         </View>
-        {habits.length > 0 && <Text style={s.hint}>Tap a dot to fix a past day, the stat to change it. Hold a habit to delete it.</Text>}
+        {habits.length > 0 && <Text style={s.hint}>Tap a dot to fix a past day, a stat to change it, a name to rename, move or delete the habit.</Text>}
       </ScrollView>
       {note && <Banner key={note.id} note={note} top={insets.top + 8} />}
     </View>
   );
 }
 
-function Card({ habit, today, onTick, onStat, onRemove }: { habit: Habit; today: string; onTick: (day: string) => void; onStat: () => void; onRemove: () => void }) {
+type CardProps = { habit: Habit; today: string; onTick: (day: string) => void; onStat: () => void; onEdit: () => void; children: ReactNode };
+function Card({ habit, today, onTick, onStat, onEdit, children }: CardProps) {
   const done = new Set(habit.done);
   const isDone = done.has(today);
   const streak = currentStreak(habit.done, today);
   return (
-    <Pressable style={s.card} onLongPress={onRemove} delayLongPress={500}>
-      <View style={s.row}>
-        <View style={s.grow}>
-          <View style={s.row}>
-            <Pressable onPress={onStat} style={s.badge} accessibilityRole="button" accessibilityLabel={`Trains ${STATS[habit.stat]}. Change`} hitSlop={8}>
-              <Text style={s.badgeText}>{habit.stat}</Text>
-            </Pressable>
-            <Text style={[s.name, s.grow]} numberOfLines={1}>{habit.name}</Text>
+    <View style={s.card}>
+      {children || (
+        <View style={s.row}>
+          <View style={s.grow}>
+            <View style={s.row}>
+              <Pressable onPress={onStat} style={s.badge} accessibilityRole="button" accessibilityLabel={`Trains ${STATS[habit.stat]}. Change`} hitSlop={8}>
+                <Text style={s.badgeText}>{habit.stat}</Text>
+              </Pressable>
+              <Pressable onPress={onEdit} style={s.grow} accessibilityRole="button" accessibilityHint="Rename, move or delete">
+                <Text style={s.name} numberOfLines={1}>{habit.name}</Text>
+              </Pressable>
+            </View>
+            <Text style={s.meta}>
+              {streak ? `${streak}-day streak` : 'No streak yet'} · best {bestStreak(habit.done)} · <Text style={s.xp}>+{xpToday(habit, today)} XP</Text>
+            </Text>
           </View>
-          <Text style={s.meta}>
-            {streak ? `${streak}-day streak` : 'No streak yet'} · best {bestStreak(habit.done)} · <Text style={s.xp}>+{xpToday(habit, today)} XP</Text>
-          </Text>
+          <Pressable
+            onPress={() => onTick(today)}
+            style={({ pressed }) => [s.check, isDone && s.checkOn, pressed && s.dim]}
+            accessibilityRole="checkbox"
+            aria-checked={isDone}
+            accessibilityLabel={`${habit.name}, done today`}
+            hitSlop={8}
+          >
+            <Text style={[s.checkMark, isDone && s.checkMarkOn]}>✓</Text>
+          </Pressable>
         </View>
-        <Pressable
-          onPress={() => onTick(today)}
-          style={({ pressed }) => [s.check, isDone && s.checkOn, pressed && s.dim]}
-          accessibilityRole="checkbox"
-          aria-checked={isDone}
-          accessibilityLabel={`${habit.name}, done today`}
-          hitSlop={8}
-        >
-          <Text style={[s.checkMark, isDone && s.checkMarkOn]}>✓</Text>
-        </Pressable>
-      </View>
+      )}
 
       <View style={s.grid}>
         {weeks(today, WEEKS).map(week => (
@@ -273,7 +334,41 @@ function Card({ habit, today, onTick, onStat, onRemove }: { habit: Habit; today:
           </View>
         ))}
       </View>
-    </Pressable>
+    </View>
+  );
+}
+
+type EditProps = { habit: Habit; first: boolean; last: boolean; onDone: (name: string) => void; onMove: (by: number) => void; onRemove: () => void };
+function Edit({ habit, first, last, onDone, onMove, onRemove }: EditProps) {
+  const [draft, setDraft] = useState(habit.name);
+  return (
+    <View style={s.edit}>
+      <View style={s.row}>
+        <TextInput
+          style={s.input}
+          value={draft}
+          onChangeText={setDraft}
+          onSubmitEditing={() => onDone(draft)}
+          maxLength={40}
+          returnKeyType="done"
+          accessibilityLabel="Habit name"
+        />
+        <Pressable style={({ pressed }) => [s.addBtn, pressed && s.dim]} onPress={() => onDone(draft)} accessibilityRole="button">
+          <Text style={s.addText}>Done</Text>
+        </Pressable>
+      </View>
+      <View style={s.chips}>
+        <Pressable style={[s.chip, first && s.dim]} disabled={first} onPress={() => onMove(-1)} accessibilityRole="button">
+          <Text style={s.chipText}>Move up</Text>
+        </Pressable>
+        <Pressable style={[s.chip, last && s.dim]} disabled={last} onPress={() => onMove(1)} accessibilityRole="button">
+          <Text style={s.chipText}>Move down</Text>
+        </Pressable>
+        <Pressable style={s.chip} onPress={onRemove} accessibilityRole="button">
+          <Text style={s.chipText}>Delete</Text>
+        </Pressable>
+      </View>
+    </View>
   );
 }
 
@@ -345,6 +440,7 @@ const s = StyleSheet.create({
   titleName: { color: C.ink, fontSize: 15, fontWeight: '600' },
 
   card: { backgroundColor: C.panel, borderRadius: 16, borderWidth: 1, borderColor: C.line, padding: 16, gap: 14 },
+  edit: { gap: 10 },
   badge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: C.led },
   badgeText: { color: C.led, fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
   name: { color: C.ink, fontSize: 18, fontWeight: '600' },

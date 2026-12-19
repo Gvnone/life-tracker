@@ -8,6 +8,8 @@ const toKey = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 export const todayKey = (now = new Date()) => toKey(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
 export const addDays = (day: string, n: number) => toKey(Date.parse(day) + n * DAY);
+const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY;
+const mondayOf = (day: string) => addDays(day, -((new Date(Date.parse(day)).getUTCDay() + 6) % 7));
 
 export const toggle = (h: Habit, day: string): Habit => ({
   ...h,
@@ -37,13 +39,16 @@ export function bestStreak(done: string[]) {
 
 // `count` columns of Monday-to-Sunday days, oldest first, the last one being this week.
 export function weeks(today: string, count: number) {
-  const weekday = (new Date(Date.parse(today)).getUTCDay() + 6) % 7; // Monday = 0
-  const monday = addDays(today, -weekday - 7 * (count - 1));
+  const monday = addDays(mondayOf(today), -7 * (count - 1));
   return Array.from({ length: count }, (_, w) => Array.from({ length: 7 }, (_, d) => addDays(monday, w * 7 + d)));
 }
 
 // The game. Everything is worked out from the ticked days, so unticking a day takes its XP back.
 export const QUEST_XP = 25;
+const BOSS_XP = 10; // per HP, when the boss falls
+const BOSSES = ['Stone Golem', 'Swamp Hydra', 'Night Wolf', 'Rust Knight', 'Ash Drake', 'Dune Serpent', 'Storm Harpy', 'Bog Troll'];
+export const CLASS_LEVEL = 5;
+const CLASSES: Record<Stat, string> = { STR: 'Warrior', AGI: 'Ranger', VIT: 'Guardian', INT: 'Mage', WIS: 'Sage' };
 export const RANKS = ['E', 'D', 'C', 'B', 'A', 'S'] as const;
 const tickXp = (run: number) => 10 + Math.min(run - 1, 10); // +1 for every day the streak has run, up to +10
 export const xpForNext = (level: number) => 40 + 20 * level;
@@ -55,11 +60,12 @@ export const xpToday = (h: Habit, today: string) => {
   return tickXp(h.done.includes(today) ? streak : streak + 1);
 };
 
-type Progress = { ticks: number; best: number; quests: number; level: number };
+type Progress = { ticks: number; best: number; quests: number; bosses: number; level: number };
 export const TITLES: { name: string; how: string; got: (p: Progress) => boolean }[] = [
   { name: 'First Step', how: 'Finish a habit once', got: p => p.ticks >= 1 },
   { name: 'Week Warrior', how: 'Reach a 7-day streak', got: p => p.best >= 7 },
   { name: 'Quest Clearer', how: 'Clear 7 daily quests', got: p => p.quests >= 7 },
+  { name: 'Boss Hunter', how: 'Defeat 4 weekly bosses', got: p => p.bosses >= 4 },
   { name: 'Iron Will', how: 'Reach a 30-day streak', got: p => p.best >= 30 },
   { name: 'Centurion', how: 'Finish habits 100 times', got: p => p.ticks >= 100 },
   { name: 'Legend', how: 'Reach rank S (level 50)', got: p => p.level >= 50 },
@@ -90,13 +96,34 @@ export function play(habits: Habit[], today: string) {
   }
   xp += quests * QUEST_XP;
 
+  // Each week's boss has 5 HP for every habit you had when the week began (in your first week, fewer for the days left),
+  // and every tick that week hits it once. Habits added later join next week's fight, so adding one never revives a boss.
+  const firstDay = habits.reduce((min, h) => (h.created < min ? h.created : min), today);
+  let bosses = 0, boss = { name: '', hp: 0, hits: 0, reward: 0, won: false, left: 0 };
+  for (let mon = mondayOf(firstDay); mon <= today; mon = addDays(mon, 7)) {
+    const start = mon < firstDay ? firstDay : mon, sun = addDays(mon, 6);
+    const hp = habits.filter(h => h.created <= start).length * Math.ceil(((daysBetween(start, sun) + 1) * 5) / 7);
+    const hits = habits.reduce((n, h) => n + h.done.filter(d => d >= mon && d <= sun).length, 0);
+    const won = hp > 0 && hits >= hp;
+    boss = { name: BOSSES[Math.floor(Date.parse(mon) / (7 * DAY)) % BOSSES.length], hp, hits: Math.min(hits, hp), reward: hp * BOSS_XP, won, left: daysBetween(today, sun) + 1 };
+    if (won) {
+      bosses++;
+      xp += boss.reward;
+    }
+  }
+
   let level = 1, into = xp;
   while (into >= xpForNext(level)) {
     into -= xpForNext(level);
     level++;
   }
-  const titles = TITLES.filter(t => t.got({ ticks, best, quests, level })).map(t => t.name);
+  // From level 5 your most trained stat gives you a class (a tie goes to the stat listed first).
+  const top = (Object.keys(stats) as Stat[]).reduce((a, b) => (stats[b] > stats[a] ? b : a));
+  const titles = TITLES.filter(t => t.got({ ticks, best, quests, bosses, level })).map(t => t.name);
   const questToday = habits.length > 0 && habits.every(h => h.done.includes(today));
-  return { xp, level, into, next: xpForNext(level), rank: rankOf(level), stats, quests, questToday, titles };
+  return {
+    xp, level, into, next: xpForNext(level), rank: rankOf(level), stats, top, class: level >= CLASS_LEVEL ? CLASSES[top] : null,
+    quests, questToday, boss, bosses, titles,
+  };
 }
 export type Game = ReturnType<typeof play>;
