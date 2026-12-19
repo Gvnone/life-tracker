@@ -1,5 +1,6 @@
 // Run with `npm test` (Node runs TypeScript directly).
-import { addDays, bestStreak, currentStreak, play, rankOf, todayKey, toggle, weeks, xpToday, type Habit } from './habits.ts';
+import { addDays, bestStreak, BOSSES, currentStreak, play, rankOf, todayKey, toggle, weeks, xpToday, type Habit } from './habits.ts';
+import { SPRITES } from './sprites.ts';
 
 const eq = (got: unknown, want: unknown) => {
   if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
@@ -61,10 +62,25 @@ eq(play([...beaten, habit([], '2026-12-18')], '2026-12-18').boss, five.boss);
 eq(play([habit(run(mon, 3), mon), habit(['2026-12-17', '2026-12-18'], '2026-12-17')], '2026-12-18').boss.won, true);
 eq(play([habit([], '2026-12-18')], '2026-12-18').boss.hp, 3); // the first week only counts the days left
 eq(play([], '2026-12-21').boss.name === none.boss.name, false); // a new boss every week
+eq(BOSSES.filter(b => SPRITES[b]?.rows.length !== 12), []); // every boss has its 12x12 picture
 
 // From level 5 the top stat gives a class.
 eq(three.class, null);
 const mage = play([habit(run('2026-12-07', 10), '2026-12-07', 'INT')], '2026-12-16');
 eq([mage.level, mage.top, mage.class], [5, 'INT', 'Mage']);
+
+// HP: an undone habit costs 10 HP when its day ends, a cleared daily quest heals 20 (up to 100).
+eq([none.hp, none.knockouts, none.danger, none.yesterday], [100, 0, 0, null]);
+eq([three.hp, three.danger, three.yesterday], [100, 0, { missed: 0, ko: false }]);
+eq(play([habit([], '2026-12-18')], '2026-12-18').danger, 10); // today only shows what is at stake
+const hurt = play([habit(['2026-12-14', '2026-12-15'], '2026-12-14')], '2026-12-18'); // missed the 16th and 17th
+eq([hurt.hp, hurt.danger, hurt.yesterday], [80, 10, { missed: 1, ko: false }]);
+const pair = [habit(['2026-12-16'], '2026-12-14'), habit(['2026-12-16'], '2026-12-14')];
+eq(play(pair, '2026-12-17').hp, 100 - 20 - 20 + 20); // two bad days, then a cleared one
+// At 0 HP you are knocked out: -100 XP and full HP again. Ten days done, then ten missed:
+const ten = [habit(run('2026-11-01', 10), '2026-11-01')];
+const low = play(ten, '2026-11-20'), out = play(ten, '2026-11-21');
+eq([low.hp, low.knockouts, out.hp, out.knockouts, out.yesterday], [10, 0, 100, 1, { missed: 1, ko: true }]);
+eq(low.xp - out.xp, 100);
 
 console.log('habits: all checks pass');

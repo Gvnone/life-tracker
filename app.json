@@ -21,6 +21,9 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "backgroundColor": "#0b0c0e"
+    "backgroundColor": "#0b0c0e",
+    "plugins": [
+      "expo-font"
+    ]
   }
 }

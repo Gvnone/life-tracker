@@ -46,8 +46,14 @@ export function weeks(today: string, count: number) {
 // The game. Everything is worked out from the ticked days, so unticking a day takes its XP back.
 export const QUEST_XP = 25;
 const BOSS_XP = 10; // per HP, when the boss falls
-const BOSSES = ['Stone Golem', 'Swamp Hydra', 'Night Wolf', 'Rust Knight', 'Ash Drake', 'Dune Serpent', 'Storm Harpy', 'Bog Troll'];
+export const BOSSES = ['Stone Golem', 'Swamp Hydra', 'Night Wolf', 'Rust Knight', 'Ash Drake', 'Dune Serpent', 'Storm Harpy', 'Bog Troll'];
 export const CLASS_LEVEL = 5;
+// HP: when a day ends, every habit left undone that day costs 10 HP; clearing the daily quest heals 20 right away.
+// At 0 HP you are knocked out: you lose 100 XP and your HP fills up again.
+export const MAX_HP = 100;
+export const MISS_HP = 10;
+export const HEAL_HP = 20;
+export const KO_XP = 100;
 const CLASSES: Record<Stat, string> = { STR: 'Warrior', AGI: 'Ranger', VIT: 'Guardian', INT: 'Mage', WIS: 'Sage' };
 export const RANKS = ['E', 'D', 'C', 'B', 'A', 'S'] as const;
 const tickXp = (run: number) => 10 + Math.min(run - 1, 10); // +1 for every day the streak has run, up to +10
@@ -86,13 +92,27 @@ export function play(habits: Habit[], today: string) {
     stats[h.stat] += h.done.length;
   }
 
-  // A day's quest is cleared when every habit that existed that day was done.
+  // A day's quest is cleared when every habit that existed that day was done. Clearing it heals you;
+  // the habits left undone hurt once the day is over, so today only shows what is at stake (`danger`).
   const lines = habits.map(h => ({ from: h.done[0] && h.done[0] < h.created ? h.done[0] : h.created, done: new Set(h.done) }));
-  let quests = 0;
+  let quests = 0, hp = MAX_HP, knockouts = 0, danger = 0;
+  let yesterday: { missed: number; ko: boolean } | null = null;
   const first = lines.reduce((min, l) => (l.from < min ? l.from : min), today);
   for (let day = first; day <= today; day = addDays(day, 1)) {
     const active = lines.filter(l => l.from <= day);
-    if (active.length && active.every(l => l.done.has(day))) quests++;
+    if (!active.length) continue;
+    const missed = active.filter(l => !l.done.has(day)).length;
+    let ko = false;
+    if (!missed) {
+      quests++;
+      hp = Math.min(MAX_HP, hp + HEAL_HP);
+    } else if (day === today) danger = missed * MISS_HP;
+    else if ((hp -= missed * MISS_HP) <= 0) {
+      knockouts++;
+      hp = MAX_HP;
+      ko = true;
+    }
+    if (day === addDays(today, -1)) yesterday = { missed, ko };
   }
   xp += quests * QUEST_XP;
 
@@ -112,6 +132,7 @@ export function play(habits: Habit[], today: string) {
     }
   }
 
+  xp = Math.max(0, xp - knockouts * KO_XP);
   let level = 1, into = xp;
   while (into >= xpForNext(level)) {
     into -= xpForNext(level);
@@ -123,7 +144,7 @@ export function play(habits: Habit[], today: string) {
   const questToday = habits.length > 0 && habits.every(h => h.done.includes(today));
   return {
     xp, level, into, next: xpForNext(level), rank: rankOf(level), stats, top, class: level >= CLASS_LEVEL ? CLASSES[top] : null,
-    quests, questToday, boss, bosses, titles,
+    quests, questToday, boss, bosses, titles, hp, knockouts, danger, yesterday,
   };
 }
 export type Game = ReturnType<typeof play>;
