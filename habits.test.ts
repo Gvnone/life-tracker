@@ -1,11 +1,12 @@
 // Run with `npm test` (Node runs TypeScript directly).
-import { addDays, bestStreak, BOSSES, currentStreak, play, rankOf, todayKey, toggle, weeks, xpToday, type Habit } from './habits.ts';
+import { addDays, bestStreak, BOSSES, currentStreak, isDue, parseSave, play, rankOf, reminders, todayKey, toggle, weeks, xpToday, type Habit } from './habits.ts';
 import { SPRITES } from './sprites.ts';
 
 const eq = (got: unknown, want: unknown) => {
   if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
 };
-const habit = (done: string[], created = done[0] ?? '2026-12-18', stat: Habit['stat'] = 'STR'): Habit => ({ id: created, name: 'x', stat, created, done });
+const habit = (done: string[], created = done[0] ?? '2026-12-18', stat: Habit['stat'] = 'STR', days?: number[]): Habit =>
+  ({ id: created, name: 'x', stat, created, done, ...(days && { days }) });
 const run = (from: string, days: number) => Array.from({ length: days }, (_, i) => addDays(from, i));
 
 eq(addDays('2026-03-28', 2), '2026-03-30'); // across the switch to summer time
@@ -82,5 +83,50 @@ const ten = [habit(run('2026-11-01', 10), '2026-11-01')];
 const low = play(ten, '2026-11-20'), out = play(ten, '2026-11-21');
 eq([low.hp, low.knockouts, out.hp, out.knockouts, out.yesterday], [10, 0, 100, 1, { missed: 1, ko: true }]);
 eq(low.xp - out.xp, 100);
+
+// Days off: a habit due on Monday, Wednesday and Friday (Monday = 0), ticked on all three.
+const MWF = [0, 2, 4], mwfDone = ['2026-12-14', '2026-12-16', '2026-12-18'];
+eq([isDue({ days: MWF }, '2026-12-14'), isDue({ days: MWF }, '2026-12-15'), isDue({}, '2026-12-15')], [true, false, true]);
+eq(currentStreak(mwfDone, '2026-12-19', MWF), 3); // the days off in between don't break it
+eq(currentStreak(mwfDone, '2026-12-21', MWF), 3); // nor the weekend, and Monday isn't over yet
+eq(currentStreak(mwfDone, '2026-12-22', MWF), 0); // Monday was missed
+eq([currentStreak(mwfDone, '2026-12-19'), bestStreak(mwfDone), bestStreak(mwfDone, MWF)], [1, 1, 3]); // as an every-day habit: no streak
+eq(xpToday(habit(mwfDone, mon, 'STR', MWF), '2026-12-19'), 13); // a tick on a day off still extends the streak
+// On the Sunday (a day off): ticks 10 + 11 + 12, three quests (days off have none), and the boss has 3 HP
+// (5 for every 7 due days, rounded up), so it falls: 33 + 75 + 30.
+const mwf = play([habit(mwfDone, mon, 'STR', MWF)], '2026-12-20');
+eq([mwf.xp, mwf.quests, mwf.hp, mwf.danger, mwf.boss.hp, mwf.boss.won, mwf.restToday, mwf.questToday, mwf.yesterday], [138, 3, 100, 0, 3, true, true, false, null]);
+eq(play([habit(mwfDone, mon)], '2026-12-20').hp, 90); // the same ticks on an every-day habit cost HP
+eq(play([habit([...mwfDone, '2026-12-19'], mon, 'STR', MWF)], '2026-12-20').xp - mwf.xp, 13); // a tick on a day off earns XP
+const skip = play([habit(['2026-12-14'], mon, 'STR', MWF)], '2026-12-17'); // missed Wednesday; Thursday is off
+eq([skip.hp, skip.danger, skip.restToday, skip.yesterday], [90, 0, true, { missed: 1, ko: false }]);
+eq(play([habit([], mon, 'STR', [0, 1, 2, 3, 4])], mon).boss.hp, 4); // weekdays only: 5 due days
+eq(play([habit([], '2026-12-18', 'STR', [0, 1, 2, 3, 4])], '2026-12-18').boss.hp, 1); // from a Friday: 1 due day left
+
+// Reminders: one each evening that has habits due, naming what is left.
+const gym = { ...habit([], mon), id: 'g', name: 'Gym' }, read = { ...habit([], mon, 'INT', [0]), id: 'r', name: 'Read' };
+const friday = new Date(2026, 11, 18, 10); // 10:00
+const evenings = reminders([gym, read], friday, 20, 4); // Friday to Monday; Read is only due on Mondays
+eq(evenings.map(r => [r.at.getDate(), r.at.getHours(), r.title]), [
+  [18, 20, 'DAILY QUEST · 1 LEFT'], [19, 20, 'DAILY QUEST · 1 LEFT'], [20, 20, 'DAILY QUEST · 1 LEFT'], [21, 20, 'DAILY QUEST · 2 LEFT'],
+]);
+eq(evenings[3].body, 'Gym, Read. Clear it before midnight or lose 20 HP.');
+eq(reminders([toggle(gym, '2026-12-18'), read], friday, 20, 4).length, 3); // today's quest is cleared
+eq(reminders([gym], new Date(2026, 11, 18, 21), 20, 2).map(r => r.at.getDate()), [19]); // today's hour has passed
+eq(reminders([], friday, 20), []);
+
+// Save files: a round trip keeps everything, the first version's saves get the missing fields, anything else is refused.
+const saved = [habit(mwfDone, mon, 'INT', MWF), habit(['2026-12-15'], '2026-12-15')];
+eq(parseSave(JSON.stringify({ app: 'life-tracker', habits: saved }), '2026-12-20'), saved);
+eq(parseSave('[{"id":"k1","name":" Gym ","done":["2026-12-17","2026-12-16","2026-12-17"]}]', '2026-12-20'), [
+  { id: 'k1', name: 'Gym', stat: 'STR', created: '2026-12-16', done: ['2026-12-16', '2026-12-17'] },
+]);
+eq(parseSave('[{"id":"k2","name":"Read","done":[]}]', '2026-12-20')?.[0].created, '2026-12-20');
+const junk = [
+  '', 'hello', '{}', 'null', '[1]', '[null]', '[{"id":"a","name":"x","done":["2026-13-01"]}]', '[{"id":"a","name":" ","done":[]}]',
+  '[{"id":"a","name":"x","done":[],"days":[7]}]', '[{"id":"a","name":"x","done":[],"days":[]}]', '[{"id":"a","name":"x","done":[],"stat":"toString"}]',
+  '[{"id":"a","name":"x","done":[]},{"id":"a","name":"y","done":[]}]',
+];
+eq(junk.map(t => parseSave(t, '2026-12-20')), [...junk.slice(0, 10).map(() => null), [{ id: 'a', name: 'x', stat: 'STR', created: '2026-12-20', done: [] }], null]);
 
 console.log('habits: all checks pass');

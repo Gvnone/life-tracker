@@ -6,16 +6,22 @@ import * as Haptics from 'expo-haptics';
 import { StatusBar } from 'expo-status-bar';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AccessibilityInfo, Alert, Animated, AppState, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ViewStyle,
+  AccessibilityInfo, Alert, Animated, AppState, Easing, LogBox, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View,
+  type ViewStyle,
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  bestStreak, CLASS_LEVEL, currentStreak, Game, HEAL_HP, Habit, KO_XP, MAX_HP, MISS_HP, play, QUEST_XP, Stat, STATS, TITLES,
-  todayKey, toggle, weeks, xpToday,
+  bestStreak, CLASS_LEVEL, currentStreak, Game, HEAL_HP, Habit, isDue, KO_XP, MAX_HP, MISS_HP, parseSave, play, QUEST_XP, reminders, Stat,
+  STATS, TITLES, todayKey, toggle, weeks, xpToday,
 } from './habits';
 import { SPRITES } from './sprites';
 
 const KEY = 'habits.v1';
+const REMIND = 'reminder.v1'; // the reminder hour, '' when off
+const HOURS = [19, 20, 21, 22];
+const CHANNEL = 'reminders'; // Android files notifications under a channel
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 const WEEKS = 12;
 const STAT_KEYS = Object.keys(STATS) as Stat[];
 const NATIVE = Platform.OS !== 'web'; // the web has no native animation driver
@@ -32,6 +38,44 @@ let calm = false; // reduced motion: no shakes, floating numbers or pop-ins
 AccessibilityInfo.isReduceMotionEnabled?.().then(on => (calm = on)).catch(() => {});
 
 type Note = { id: number; kicker?: string; big: string; small?: string; tone?: string };
+
+// Loaded only once a reminder needs it: importing it warns in Expo Go even though local reminders work there
+// (only server push doesn't), and the web has no local notifications at all.
+const notifications = () => import('expo-notifications');
+LogBox.ignoreLogs(['not fully supported in Expo Go', 'unavailable in Expo Go']);
+
+// The phone's reminders are planned again from scratch after every change, one update at a time so two quick ticks
+// can't leave doubles behind. Phone only.
+let planning = Promise.resolve(), planned = false;
+const plan = (habits: Habit[], hour: number | null) => {
+  if (hour === null && !planned) return; // nothing to cancel yet
+  planned = true;
+  planning = planning
+    .then(async () => {
+      const N = await notifications();
+      await N.cancelAllScheduledNotificationsAsync();
+      if (hour === null) return;
+      for (const r of reminders(habits, new Date(), hour)) {
+        await N.scheduleNotificationAsync({
+          content: { title: r.title, body: r.body },
+          trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: r.at, channelId: CHANNEL },
+        });
+      }
+    })
+    .catch(() => {});
+};
+async function mayNotify() {
+  try {
+    const N = await notifications();
+    // Android 13 and up only asks once a channel exists.
+    if (Platform.OS === 'android') {
+      await N.setNotificationChannelAsync(CHANNEL, { name: 'Daily quest reminder', importance: N.AndroidImportance.DEFAULT });
+    }
+    return (await N.requestPermissionsAsync()).granted;
+  } catch {
+    return false;
+  }
+}
 
 export default function App() {
   const [fonts, fontError] = useFonts({ [PX]: Silkscreen_400Regular, [PXB]: Silkscreen_700Bold, [DOT]: Doto_900Black });
@@ -53,20 +97,19 @@ function Tracker() {
   const [toast, setToast] = useState<Note | null>(null);
   const [splash, setSplash] = useState<Note | null>(null);
   const [hudHeight, setHudHeight] = useState(0);
+  const [hour, setHour] = useState<number | null>(null);
+  const [importing, setImporting] = useState(false);
   const game = useMemo(() => play(habits, today), [habits, today]);
   const seen = useRef<{ game: Game; today: string } | null>(null);
   const ticked = useRef<'' | 'quest' | 'grid'>('');
   const closeSplash = useCallback(() => setSplash(null), []);
 
   useEffect(() => {
-    AsyncStorage.getItem(KEY).then(raw => {
-      try {
-        const saved: Partial<Habit>[] = raw ? JSON.parse(raw) : [];
-        // Habits saved before the game existed have no stat or start day yet.
-        setHabits(saved.map(h => ({ stat: 'STR', created: h.done?.[0] ?? todayKey(), ...h }) as Habit));
-      } catch {
-        AsyncStorage.setItem(`${KEY}.unreadable`, raw!); // keep it instead of overwriting it
-      }
+    AsyncStorage.multiGet([KEY, REMIND]).then(([[, raw], [, remind]]) => {
+      const saved = raw ? parseSave(raw, todayKey()) : []; // fills in what older versions didn't save
+      if (saved) setHabits(saved);
+      else AsyncStorage.setItem(`${KEY}.unreadable`, raw!); // keep it instead of overwriting it
+      setHour(HOURS.includes(Number(remind)) ? Number(remind) : null);
       setLoaded(true);
     });
     // The app usually comes back from the background on a new day.
@@ -77,6 +120,13 @@ function Tracker() {
   useEffect(() => {
     if (loaded) AsyncStorage.setItem(KEY, JSON.stringify(habits));
   }, [habits, loaded]);
+
+  // A tick can clear today's quest, so the reminders are planned again after every change (and on a new day).
+  useEffect(() => {
+    if (!loaded || !NATIVE) return;
+    const t = setTimeout(() => plan(habits, hour), 500);
+    return () => clearTimeout(t);
+  }, [habits, hour, today, loaded]);
 
   // After a tick or a night, announce the biggest thing that changed. The big moments take the whole screen.
   useEffect(() => {
@@ -132,8 +182,9 @@ function Tracker() {
   };
   const cycle = (id: string) =>
     setHabits(hs => hs.map(h => (h.id === id ? { ...h, stat: STAT_KEYS[(STAT_KEYS.indexOf(h.stat) + 1) % STAT_KEYS.length] } : h)));
-  const add = (name: string, stat: Stat) =>
-    setHabits(hs => [...hs, { id: Date.now().toString(36), name, stat, created: today, done: [] }]);
+  const add = (name: string, stat: Stat, days: number[]) =>
+    setHabits(hs => [...hs, { id: Date.now().toString(36), name, stat, created: today, done: [], days }]);
+  const setDays = (id: string, days: number[]) => setHabits(hs => hs.map(h => (h.id === id ? { ...h, days } : h)));
   const rename = (id: string, to: string) => {
     const n = to.trim();
     if (n) setHabits(hs => hs.map(h => (h.id === id ? { ...h, name: n } : h)));
@@ -147,6 +198,39 @@ function Tracker() {
       [next[i], next[j]] = [next[j], next[i]];
       return next;
     });
+  const chooseReminder = async (h: number | null) => {
+    if (h !== null && NATIVE && !(await mayNotify())) {
+      return setToast({ id: Date.now(), kicker: 'NOTIFICATIONS ARE OFF', big: 'No reminder', small: 'Allow notifications for this app in Settings.', tone: C.hp });
+    }
+    setHour(h);
+    AsyncStorage.setItem(REMIND, h === null ? '' : String(h));
+  };
+  // The save file is plain text: the phone's share menu sends it to Notes or Mail (the web preview copies it instead).
+  const exportSave = () => {
+    const text = JSON.stringify({ app: 'life-tracker', saved: today, habits });
+    if (NATIVE) return Share.share({ message: text }).catch(() => {});
+    (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(
+      () => setToast({ id: Date.now(), kicker: 'SAVE FILE COPIED', big: `${habits.length} HABITS` }),
+      () => setToast({ id: Date.now(), kicker: 'COPY FAILED', big: 'Try again', tone: C.hp }),
+    );
+  };
+  const importSave = (text: string) => {
+    const next = parseSave(text, today);
+    if (!next) {
+      return setToast({ id: Date.now(), kicker: 'NOT A SAVE FILE', big: 'Nothing changed', small: 'Paste the whole text from Export.', tone: C.hp });
+    }
+    const go = () => {
+      setHabits(next);
+      setImporting(false);
+      setToast({ id: Date.now(), kicker: 'SAVE FILE LOADED', big: `${next.length} HABITS` });
+    };
+    const ask = `Replace your ${habits.length} habits with the ${next.length} in this save file?`;
+    if (Platform.OS === 'web') return window.confirm(ask) && go();
+    Alert.alert('Load this save file?', ask, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Replace', style: 'destructive', onPress: go },
+    ]);
+  };
   const remove = (h: Habit) => {
     const go = () => setHabits(hs => hs.filter(x => x.id !== h.id));
     if (Platform.OS === 'web') return window.confirm(`Delete "${h.name}" with its history and XP?`) && go(); // Alert does nothing on web
@@ -172,7 +256,7 @@ function Tracker() {
       >
         <Win title="DAILY QUEST" right={<Countdown today={today} onNewDay={setToday} />} lit={game.questToday}>
           {habits.length === 0 && (
-            <Text style={s.meta}>Add something you want to do every day. Each habit is part of your daily quest: finish them all to clear it.</Text>
+            <Text style={s.meta}>Add something you want to do. Each habit is part of your daily quest on the days it's due: finish them all to clear it.</Text>
           )}
           {habits.map(h => <Quest key={h.id} habit={h} today={today} onTick={() => tick(h.id, today, 'quest')} />)}
           {(adding || habits.length === 0) && <AddForm onAdd={add} />}
@@ -183,11 +267,17 @@ function Tracker() {
           )}
           {habits.length > 0 && (
             <View style={s.terms}>
-              <Term label="REWARD" value={`+${QUEST_XP} XP  +${HEAL_HP} HP`} tone={C.led} />
-              {game.questToday ? (
-                <Term label="STATUS" value="CLEARED" tone={C.led} />
+              {game.restToday ? (
+                <Term label="STATUS" value="REST DAY  NO PENALTY" tone={C.ink2} />
               ) : (
-                <Term label="PENALTY" value={`-${game.danger} HP AT MIDNIGHT${game.danger >= game.hp ? '  KNOCKOUT' : ''}`} tone={C.hp} />
+                <>
+                  <Term label="REWARD" value={`+${QUEST_XP} XP  +${HEAL_HP} HP`} tone={C.led} />
+                  {game.questToday ? (
+                    <Term label="STATUS" value="CLEARED" tone={C.led} />
+                  ) : (
+                    <Term label="PENALTY" value={`-${game.danger} HP AT MIDNIGHT${game.danger >= game.hp ? '  KNOCKOUT' : ''}`} tone={C.hp} />
+                  )}
+                </>
               )}
               {last && (
                 <Term
@@ -241,6 +331,7 @@ function Tracker() {
                     first={i === 0}
                     last={i === habits.length - 1}
                     onDone={to => rename(h.id, to)}
+                    onDays={days => setDays(h.id, days)}
                     onMove={by => move(h.id, by)}
                     onRemove={() => remove(h)}
                   />
@@ -265,8 +356,49 @@ function Tracker() {
             );
           })}
         </Win>
+
+        <Win title="SETTINGS" right="THIS PHONE">
+          <Text style={s.label}>REMINDER</Text>
+          <View style={s.chips} accessibilityRole="radiogroup">
+            {[null, ...HOURS].map(h => (
+              <Pressable
+                key={String(h)}
+                onPress={() => chooseReminder(h)}
+                style={[s.chip, hour === h && s.chipOn]}
+                accessibilityRole="radio"
+                aria-checked={hour === h}
+                accessibilityLabel={h === null ? 'No reminder' : `Remind me at ${h}:00`}
+              >
+                <Text style={[s.chipText, hour === h && s.chipTextOn]}>{h === null ? 'OFF' : `${h}:00`}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={s.small}>
+            {hour === null
+              ? 'Pick a time and your phone reminds you on days the daily quest isn\'t cleared by then.'
+              : `At ${hour}:00 your phone reminds you if the daily quest isn't cleared yet.`}
+            {NATIVE ? '' : ' Reminders only come in the phone app.'}
+          </Text>
+          <Text style={s.label}>SAVE FILE</Text>
+          <View style={s.chips}>
+            <Pressable onPress={exportSave} style={({ pressed }) => [s.chip, pressed && s.dim]} accessibilityRole="button" accessibilityLabel="Export save file">
+              <Text style={s.chipText}>EXPORT</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setImporting(i => !i)}
+              style={({ pressed }) => [s.chip, pressed && s.dim]}
+              accessibilityRole="button"
+              accessibilityLabel={importing ? 'Cancel import' : 'Import save file'}
+              aria-expanded={importing}
+            >
+              <Text style={s.chipText}>{importing ? 'CANCEL' : 'IMPORT'}</Text>
+            </Pressable>
+          </View>
+          {importing && <ImportForm onLoad={importSave} />}
+          <Text style={s.small}>Your progress lives only on this phone. Export it now and then (to Notes or Mail) and import it on a new phone.</Text>
+        </Win>
         {habits.length > 0 && (
-          <Text style={s.hint}>In Records, tap a dot to fix a past day, a stat tag to change it, or a name to rename, move or delete the habit.</Text>
+          <Text style={s.hint}>In Records, tap a dot to fix a past day, a stat tag to change it, or a name to rename the habit, give it days off, move or delete it.</Text>
         )}
       </ScrollView>
       {toast && <Toast key={toast.id} note={toast} top={hudHeight + 10} />}
@@ -398,12 +530,16 @@ function Countdown({ today, onNewDay }: { today: string; onNewDay: (day: string)
 
 function Quest({ habit, today, onTick }: { habit: Habit; today: string; onTick: () => void }) {
   const isDone = habit.done.includes(today);
+  const off = !isDue(habit, today);
   const worth = xpToday(habit, today);
   const [pops, setPops] = useState(0);
   return (
     <View style={s.quest}>
       <Tag stat={habit.stat} />
-      <Text style={[s.questName, isDone && s.questDone]} numberOfLines={1}>{habit.name}</Text>
+      <View style={s.grow}>
+        <Text style={[s.questName, off && s.questOff, isDone && s.questDone]} numberOfLines={1}>{habit.name}</Text>
+        {off && <Text style={s.offTag}>DAY OFF</Text>}
+      </View>
       <Text style={[s.worth, isDone && s.worthDone]}>+{worth} XP</Text>
       <View>
         <Pressable
@@ -414,7 +550,7 @@ function Quest({ habit, today, onTick }: { habit: Habit; today: string; onTick: 
           style={({ pressed }) => [s.tick, isDone && s.tickOn, pressed && s.tickDown]}
           accessibilityRole="checkbox"
           aria-checked={isDone}
-          accessibilityLabel={`${habit.name}, done today`}
+          accessibilityLabel={`${habit.name}${off ? ', day off' : ''}, done today`}
           hitSlop={6}
         >
           <Text style={[s.tickMark, isDone && s.tickMarkOn]}>✓</Text>
@@ -425,13 +561,14 @@ function Quest({ habit, today, onTick }: { habit: Habit; today: string; onTick: 
   );
 }
 
-function AddForm({ onAdd }: { onAdd: (name: string, stat: Stat) => void }) {
+function AddForm({ onAdd }: { onAdd: (name: string, stat: Stat, days: number[]) => void }) {
   const [name, setName] = useState('');
   const [stat, setStat] = useState<Stat>('STR');
+  const [days, setDays] = useState(EVERY_DAY);
   const add = () => {
     const n = name.trim();
     if (!n) return;
-    onAdd(n, stat);
+    onAdd(n, stat, days);
     setName('');
   };
   return (
@@ -467,6 +604,61 @@ function AddForm({ onAdd }: { onAdd: (name: string, stat: Stat) => void }) {
         ))}
       </View>
       <Text style={s.small}>The stat it trains: STR gym, AGI sport, VIT sleep and food, INT study, WIS calm.</Text>
+      <Days days={days} onChange={setDays} />
+      <Text style={s.small}>It's due on the lit days. Tap a day to make it a day off.</Text>
+    </View>
+  );
+}
+
+// Seven chips, Monday first; lit means due. The last lit day can't be turned off.
+function Days({ days, onChange }: { days: number[]; onChange: (days: number[]) => void }) {
+  return (
+    <View style={s.chips}>
+      {DAY_NAMES.map((name, i) => {
+        const on = days.includes(i);
+        return (
+          <Pressable
+            key={name}
+            onPress={() => onChange(on ? days.filter(d => d !== i) : [...days, i].sort((a, b) => a - b))}
+            disabled={on && days.length === 1}
+            style={[s.chip, on && s.chipOn]}
+            accessibilityRole="checkbox"
+            aria-checked={on}
+            accessibilityLabel={`Due on ${name}`}
+          >
+            <Text style={[s.chipText, on && s.chipTextOn]}>{name[0]}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function ImportForm({ onLoad }: { onLoad: (text: string) => void }) {
+  const [text, setText] = useState('');
+  const empty = !text.trim();
+  return (
+    <View style={s.form}>
+      <TextInput
+        style={s.paste}
+        value={text}
+        onChangeText={setText}
+        placeholder="Paste the text from Export here"
+        placeholderTextColor={C.ink3}
+        multiline
+        autoCorrect={false}
+        autoCapitalize="none"
+        accessibilityLabel="Save file text"
+      />
+      <Pressable
+        style={({ pressed }) => [s.btn, s.btnWide, pressed && s.btnDown, empty && s.dim]}
+        disabled={empty}
+        onPress={() => onLoad(text)}
+        accessibilityRole="button"
+        accessibilityLabel="Load save file"
+      >
+        <Text style={s.btnText}>LOAD</Text>
+      </Pressable>
     </View>
   );
 }
@@ -527,7 +719,7 @@ function Sprite({ name, size, dead }: { name: string; size: number; dead: boolea
 type RecordProps = { habit: Habit; today: string; first: boolean; onTick: (day: string) => void; onStat: () => void; onEdit: () => void; children: ReactNode };
 function Record({ habit, today, first, onTick, onStat, onEdit, children }: RecordProps) {
   const done = new Set(habit.done);
-  const streak = currentStreak(habit.done, today);
+  const streak = currentStreak(habit.done, today, habit.days);
   return (
     <View style={[s.record, !first && s.recordSep]}>
       {children || (
@@ -537,27 +729,27 @@ function Record({ habit, today, first, onTick, onStat, onEdit, children }: Recor
           </Pressable>
           <Pressable onPress={onEdit} style={s.grow} accessibilityRole="button" accessibilityHint="Rename, move or delete">
             <Text style={s.name} numberOfLines={1}>{habit.name}</Text>
-            <Text style={s.streak}>{streak ? `STREAK ${streak}` : 'NO STREAK'}  BEST {bestStreak(habit.done)}</Text>
+            <Text style={s.streak}>{streak ? `STREAK ${streak}` : 'NO STREAK'}  BEST {bestStreak(habit.done, habit.days)}</Text>
           </Pressable>
         </View>
       )}
       <View style={s.grid}>
         {weeks(today, WEEKS).map(week => (
           <View key={week[0]} style={s.col}>
-            {week.map(day =>
-              day > today ? (
-                <View key={day} style={s.dot} />
-              ) : (
+            {week.map(day => {
+              if (day > today) return <View key={day} style={s.dot} />;
+              const rest = !isDue(habit, day);
+              return (
                 <Pressable
                   key={day}
                   onPress={() => onTick(day)}
-                  style={[s.dot, s.dotOff, done.has(day) && s.dotOn, day === today && s.ring]}
+                  style={[s.dot, s.dotOff, done.has(day) ? s.dotOn : rest && s.dotRest, day === today && s.ring]}
                   accessibilityRole="checkbox"
                   aria-checked={done.has(day)}
-                  accessibilityLabel={`${habit.name}, ${day}`}
+                  accessibilityLabel={`${habit.name}, ${day}${rest ? ', day off' : ''}`}
                 />
-              ),
-            )}
+              );
+            })}
           </View>
         ))}
       </View>
@@ -565,8 +757,10 @@ function Record({ habit, today, first, onTick, onStat, onEdit, children }: Recor
   );
 }
 
-type EditProps = { habit: Habit; first: boolean; last: boolean; onDone: (name: string) => void; onMove: (by: number) => void; onRemove: () => void };
-function Edit({ habit, first, last, onDone, onMove, onRemove }: EditProps) {
+type EditProps = {
+  habit: Habit; first: boolean; last: boolean; onDone: (name: string) => void; onDays: (days: number[]) => void; onMove: (by: number) => void; onRemove: () => void;
+};
+function Edit({ habit, first, last, onDone, onDays, onMove, onRemove }: EditProps) {
   const [draft, setDraft] = useState(habit.name);
   return (
     <View style={s.form}>
@@ -584,6 +778,8 @@ function Edit({ habit, first, last, onDone, onMove, onRemove }: EditProps) {
           <Text style={s.btnText}>DONE</Text>
         </Pressable>
       </View>
+      <Days days={habit.days ?? EVERY_DAY} onChange={onDays} />
+      <Text style={s.small}>Lit days are due. On a day off there's no quest and no damage, and the streak waits. Past weeks count with the new days too.</Text>
       <View style={s.chips}>
         <Pressable style={[s.chip, first && s.dim]} disabled={first} onPress={() => onMove(-1)} accessibilityRole="button" accessibilityLabel="Move up">
           <Text style={s.chipText}>MOVE UP</Text>
@@ -702,8 +898,10 @@ const s = StyleSheet.create({
   corner: { position: 'absolute', width: 12, height: 12, pointerEvents: 'none' },
 
   quest: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
-  questName: { flex: 1, color: C.ink, fontSize: 16, fontWeight: '600' },
+  questName: { color: C.ink, fontSize: 16, fontWeight: '600' },
+  questOff: { color: C.ink2 },
   questDone: { color: C.ink3, textDecorationLine: 'line-through' },
+  offTag: { fontFamily: PX, color: C.ink3, fontSize: 9, marginTop: 3 },
   worth: { fontFamily: PX, color: C.led, fontSize: 11 },
   worthDone: { color: C.ink3 },
   tick: { width: 44, height: 44, borderWidth: 2, borderBottomWidth: 5, borderColor: C.line2, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' },
@@ -728,6 +926,14 @@ const s = StyleSheet.create({
   chips: { flexDirection: 'row', gap: 6 },
   chip: { flex: 1, height: 40, borderWidth: 1, borderColor: C.line2, alignItems: 'center', justifyContent: 'center' },
   chipText: { fontFamily: PX, color: C.ink2, fontSize: 11 },
+  chipOn: { backgroundColor: C.led, borderColor: C.led },
+  chipTextOn: { color: C.ledInk },
+  label: { fontFamily: PXB, color: C.ink2, fontSize: 11 },
+  paste: {
+    height: 96, borderWidth: 1, borderColor: C.line2, backgroundColor: C.bg, color: C.ink, paddingHorizontal: 12, paddingTop: 10, fontSize: 13,
+    textAlignVertical: 'top',
+  },
+  btnWide: { alignItems: 'center' },
 
   bossName: { fontFamily: PXB, color: C.ink, fontSize: 15 },
   pxRow: { flexDirection: 'row' },
@@ -753,6 +959,7 @@ const s = StyleSheet.create({
   dot: { aspectRatio: 1, borderRadius: 999 },
   dotOff: { backgroundColor: C.off },
   dotOn: { backgroundColor: C.led },
+  dotRest: { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line2 },
   ring: { borderWidth: 1.5, borderColor: C.led },
 
   medal: { width: 10, height: 10, marginHorizontal: 3, borderWidth: 1, borderColor: C.line2, transform: [{ rotate: '45deg' }] },
