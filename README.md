@@ -2,7 +2,7 @@
 
 [![test](https://github.com/Gvnone/life-tracker/actions/workflows/test.yml/badge.svg)](https://github.com/Gvnone/life-tracker/actions/workflows/test.yml)
 
-A habit tracker for your phone that turns your days into a leveling game, with a game-style screen: HP and XP bars always on top, a daily quest with a countdown to midnight and a pixel-art boss every week. Built with Expo and React Native in TypeScript.
+A habit tracker for your phone that turns your days into a leveling game. Five tabs: Today (the daily quest with a countdown to midnight, and the week's boss), Habits (a 12-week dot grid per habit), Hero (level, rank, stats and titles), Shop and Settings, with your level, HP and gold always on top. It has the dark, amber-LED look of [duulga.dev](https://duulga.dev). Built with Expo and React Native in TypeScript.
 
 ## How it plays
 
@@ -18,7 +18,7 @@ A habit tracker for your phone that turns your days into a leveling game, with a
 - **Reports:** on the first visit of a new week you get last week's report (quests cleared, XP, gold, damage, the boss); after two days or more away, a report on what happened since your last visit.
 - Level ups, rank ups, beaten bosses and knockouts take the whole screen; a cleared quest, a new title or damage taken pops up smaller; each tick's XP floats up from its button. Short 8-bit sounds go with them (off in Settings, and quiet when the phone is on silent), and on a phone it buzzes too.
 
-It is still a habit tracker underneath: a dot grid of the last 12 weeks per habit (tap a past dot to fix a missed day), current and best streaks, habits you rename, give days off, move or delete by tapping their name, and everything saved on the phone (no account, no server). XP is worked out from the ticked days, so unticking a day takes its XP back.
+It is still a habit tracker underneath: a dot grid of the last 12 weeks per habit (tap a past dot to fix a missed day), current and best streaks, habits you rename, give days off, move or delete with the pencil in Habits (or by holding a habit on Today), and everything saved on the phone (no account, no server). XP is worked out from the ticked days, so unticking a day takes its XP back.
 
 **Reminder and save file:** pick a time in Settings and your phone reminds you that evening if the daily quest isn't cleared yet (a local notification from the phone itself, so it works in Expo Go). Export a save file through the share menu to keep your progress safe, and paste it back with Import on a new phone.
 
@@ -31,7 +31,7 @@ npx expo start
 
 Scan the QR code with the Expo Go app (on iPhone, with the camera). Press `w` to open it in a browser instead.
 
-Fonts: [Silkscreen](https://fonts.google.com/specimen/Silkscreen) and [Doto](https://fonts.google.com/specimen/Doto), both under the SIL Open Font License, loaded with `@expo-google-fonts`. The sounds are made from plain square and triangle waves by `assets/sfx/make.mjs` (`node assets/sfx/make.mjs` makes them again).
+Fonts: [Hubot Sans](https://fonts.google.com/specimen/Hubot+Sans) and [Mona Sans](https://fonts.google.com/specimen/Mona+Sans) by GitHub, and [Doto](https://fonts.google.com/specimen/Doto), all under the SIL Open Font License, loaded with `@expo-google-fonts`. Icons: Ionicons (MIT), through `@expo/vector-icons`. The sounds are made from plain square and triangle waves by `assets/sfx/make.mjs` (`node assets/sfx/make.mjs` makes them again).
 
 ## Test
 
