@@ -1,5 +1,8 @@
 // Run with `npm test` (Node runs TypeScript directly).
-import { addDays, bestStreak, BOSSES, currentStreak, isDue, parseSave, play, rankOf, reminders, todayKey, toggle, weeks, xpToday, type Habit } from './habits.ts';
+import {
+  addDays, bestStreak, BOSSES, currentStreak, isDue, parseBought, parseSave, play, rankOf, recap, reminders, todayKey, toggle, weeks, xpToday, type Buy,
+  type Habit,
+} from './habits.ts';
 import { SPRITES } from './sprites.ts';
 
 const eq = (got: unknown, want: unknown) => {
@@ -72,16 +75,16 @@ eq([mage.level, mage.top, mage.class], [5, 'INT', 'Mage']);
 
 // HP: an undone habit costs 10 HP when its day ends, a cleared daily quest heals 20 (up to 100).
 eq([none.hp, none.knockouts, none.danger, none.yesterday], [100, 0, 0, null]);
-eq([three.hp, three.danger, three.yesterday], [100, 0, { missed: 0, ko: false }]);
+eq([three.hp, three.danger, three.yesterday], [100, 0, { missed: 0, ko: false, rested: false }]);
 eq(play([habit([], '2026-12-18')], '2026-12-18').danger, 10); // today only shows what is at stake
 const hurt = play([habit(['2026-12-14', '2026-12-15'], '2026-12-14')], '2026-12-18'); // missed the 16th and 17th
-eq([hurt.hp, hurt.danger, hurt.yesterday], [80, 10, { missed: 1, ko: false }]);
+eq([hurt.hp, hurt.danger, hurt.yesterday], [80, 10, { missed: 1, ko: false, rested: false }]);
 const pair = [habit(['2026-12-16'], '2026-12-14'), habit(['2026-12-16'], '2026-12-14')];
 eq(play(pair, '2026-12-17').hp, 100 - 20 - 20 + 20); // two bad days, then a cleared one
 // At 0 HP you are knocked out: -100 XP and full HP again. Ten days done, then ten missed:
 const ten = [habit(run('2026-11-01', 10), '2026-11-01')];
 const low = play(ten, '2026-11-20'), out = play(ten, '2026-11-21');
-eq([low.hp, low.knockouts, out.hp, out.knockouts, out.yesterday], [10, 0, 100, 1, { missed: 1, ko: true }]);
+eq([low.hp, low.knockouts, out.hp, out.knockouts, out.yesterday], [10, 0, 100, 1, { missed: 1, ko: true, rested: false }]);
 eq(low.xp - out.xp, 100);
 
 // Days off: a habit due on Monday, Wednesday and Friday (Monday = 0), ticked on all three.
@@ -99,7 +102,7 @@ eq([mwf.xp, mwf.quests, mwf.hp, mwf.danger, mwf.boss.hp, mwf.boss.won, mwf.restT
 eq(play([habit(mwfDone, mon)], '2026-12-20').hp, 90); // the same ticks on an every-day habit cost HP
 eq(play([habit([...mwfDone, '2026-12-19'], mon, 'STR', MWF)], '2026-12-20').xp - mwf.xp, 13); // a tick on a day off earns XP
 const skip = play([habit(['2026-12-14'], mon, 'STR', MWF)], '2026-12-17'); // missed Wednesday; Thursday is off
-eq([skip.hp, skip.danger, skip.restToday, skip.yesterday], [90, 0, true, { missed: 1, ko: false }]);
+eq([skip.hp, skip.danger, skip.restToday, skip.yesterday], [90, 0, true, { missed: 1, ko: false, rested: false }]);
 eq(play([habit([], mon, 'STR', [0, 1, 2, 3, 4])], mon).boss.hp, 4); // weekdays only: 5 due days
 eq(play([habit([], '2026-12-18', 'STR', [0, 1, 2, 3, 4])], '2026-12-18').boss.hp, 1); // from a Friday: 1 due day left
 
@@ -128,5 +131,40 @@ const junk = [
   '[{"id":"a","name":"x","done":[]},{"id":"a","name":"y","done":[]}]',
 ];
 eq(junk.map(t => parseSave(t, '2026-12-20')), [...junk.slice(0, 10).map(() => null), [{ id: 'a', name: 'x', stat: 'STR', created: '2026-12-20', done: [] }], null]);
+
+// Gold: 10 a cleared daily quest and 2 a boss HP when it falls, minus what you bought.
+eq([none.gold, three.gold, five.gold], [0, 3 * 10, 5 * 10 + 5 * 2]);
+eq(play(beaten, '2026-12-18', [{ item: 'potion', day: '2026-12-18' }]).gold, 60 - 30);
+// A potion heals 50 (up to 100) the day it is bought. Ten days done, nine missed (10 HP left), then a potion:
+eq([play(ten, '2026-11-20', [{ item: 'potion', day: '2026-11-20' }])].map(g => [g.hp, g.knockouts]), [[60, 0]]);
+const healed = play(ten, '2026-11-21', [{ item: 'potion', day: '2026-11-20' }]);
+eq([healed.hp, healed.knockouts, healed.xp - out.xp], [50, 0, 100]); // the tenth miss no longer knocks you out
+
+// A rest token waits for a day that ends with habits undone and makes it a rest day: no damage, the streak goes on.
+const gap = habit(['2026-12-14', '2026-12-15'], mon), early: Buy[] = [{ item: 'token', day: '2026-12-15' }];
+const hit = play([gap], '2026-12-17'), rest = play([gap], '2026-12-17', early); // the 16th was missed
+eq([hit.hp, hit.damage, hit.used, hit.tokens, hit.yesterday], [90, 10, 0, 0, { missed: 1, ko: false, rested: false }]);
+eq([rest.hp, rest.damage, rest.used, rest.tokens, [...rest.rested], rest.yesterday], [100, 0, 1, 0, ['2026-12-16'], { missed: 1, ko: false, rested: true }]);
+eq([currentStreak(gap.done, '2026-12-17'), currentStreak(gap.done, '2026-12-17', undefined, rest.rested), xpToday(gap, '2026-12-17', rest.rested)], [0, 2, 12]);
+eq(play([toggle(gap, '2026-12-17')], '2026-12-17', early).xp - play([toggle(gap, '2026-12-17')], '2026-12-17').xp, 2); // day 3 of the streak, not day 1
+const late = play([gap], '2026-12-17', [{ item: 'token', day: '2026-12-17' }]); // bought after the miss: kept for later
+eq([late.hp, late.used, late.tokens, late.danger], [90, 0, 1, 10]);
+
+// Reports. Sunday to Monday: the week before. Five days done, the weekend missed, the boss beaten.
+const week = recap(beaten, [], '2026-12-20', '2026-12-21');
+eq(week, { away: false, from: mon, days: 7, due: 7, quests: 5, xp: 235, gold: 60, damage: 20, knockouts: 0, tokens: 0, boss: play(beaten, '2026-12-20').boss });
+eq(week?.boss?.won, true);
+// Wednesday to Saturday: since the last visit (Wednesday's quest was cleared, Thursday and Friday missed).
+const trip = [habit(['2026-12-14', '2026-12-15', '2026-12-16'], mon)];
+eq(recap(trip, [], '2026-12-16', '2026-12-19'), { away: true, from: '2026-12-16', days: 3, due: 3, quests: 1, xp: 12 + 25, gold: 10, damage: 20, knockouts: 0, tokens: 0, boss: null });
+eq([recap(trip, early, '2026-12-16', '2026-12-19')].map(r => [r?.damage, r?.tokens]), [[10, 1]]);
+eq([recap(trip, [], '2026-12-16', '2026-12-17'), recap(trip, [], '2026-12-17', '2026-12-17'), recap(trip, [], '2026-12-21', '2026-12-17'), recap([], [], '2026-12-01', '2026-12-17')], [null, null, null, null]);
+
+// Purchases travel in the save file; older save files have none, anything broken is refused.
+const buys: Buy[] = [{ item: 'token', day: '2026-12-15' }, { item: 'green', day: '2026-12-16' }];
+eq(parseBought(JSON.stringify({ app: 'life-tracker', habits: saved, bought: [buys[1], buys[0]] })), buys);
+eq([parseBought('[]'), parseBought('{"habits":[]}')], [[], []]);
+const badBuys = ['x', '{"bought":{}}', '{"bought":[null]}', '{"bought":[{"item":"toString","day":"2026-12-15"}]}', '{"bought":[{"item":"potion","day":"15 Dec"}]}'];
+eq(badBuys.map(parseBought), badBuys.map(() => null));
 
 console.log('habits: all checks pass');

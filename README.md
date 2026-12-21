@@ -14,7 +14,9 @@ A habit tracker for your phone that turns your days into a leveling game, with a
 - **Levels and ranks:** each level needs a bit more XP than the last; every 10 levels you rank up, from E through D, C, B and A to S at level 50.
 - **Stats and class:** each habit trains one stat (STR, AGI, VIT, INT or WIS), which grows with every tick. From level 5 your top stat gives you a class: Warrior, Ranger, Guardian, Mage or Sage.
 - **Titles:** First Step, Week Warrior, Quest Clearer, Boss Hunter, Iron Will, Centurion and Legend unlock as you go.
-- Level ups, rank ups, beaten bosses and knockouts take the whole screen; a cleared quest, a new title or damage taken pops up smaller; each tick's XP floats up from its button. On a phone it buzzes too.
+- **Gold and the shop:** a cleared daily quest earns 10 gold and a beaten boss 2 gold per HP. Spend it on a potion (+50 HP right away), a rest token (you can hold 2; when a day ends with habits undone it is used by itself: no damage, and your streaks go on) or a new LED colour for the screen (green, ice, rose or violet; amber is free).
+- **Reports:** on the first visit of a new week you get last week's report (quests cleared, XP, gold, damage, the boss); after two days or more away, a report on what happened since your last visit.
+- Level ups, rank ups, beaten bosses and knockouts take the whole screen; a cleared quest, a new title or damage taken pops up smaller; each tick's XP floats up from its button. Short 8-bit sounds go with them (off in Settings, and quiet when the phone is on silent), and on a phone it buzzes too.
 
 It is still a habit tracker underneath: a dot grid of the last 12 weeks per habit (tap a past dot to fix a missed day), current and best streaks, habits you rename, give days off, move or delete by tapping their name, and everything saved on the phone (no account, no server). XP is worked out from the ticked days, so unticking a day takes its XP back.
 
@@ -29,7 +31,7 @@ npx expo start
 
 Scan the QR code with the Expo Go app (on iPhone, with the camera). Press `w` to open it in a browser instead.
 
-Fonts: [Silkscreen](https://fonts.google.com/specimen/Silkscreen) and [Doto](https://fonts.google.com/specimen/Doto), both under the SIL Open Font License, loaded with `@expo-google-fonts`.
+Fonts: [Silkscreen](https://fonts.google.com/specimen/Silkscreen) and [Doto](https://fonts.google.com/specimen/Doto), both under the SIL Open Font License, loaded with `@expo-google-fonts`. The sounds are made from plain square and triangle waves by `assets/sfx/make.mjs` (`node assets/sfx/make.mjs` makes them again).
 
 ## Test
 

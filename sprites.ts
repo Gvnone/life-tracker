@@ -1,5 +1,37 @@
-// 12x12 pixel art for the weekly bosses: # body, + shade, o glowing eye, * bone, . empty.
+// 12x12 pixel art for the weekly bosses (and 10x10 for the shop's items): # body, + shade, o glowing eye, * bone, . empty.
 export const SPRITES: Record<string, { body: string; shade: string; rows: string[] }> = {
+  Potion: {
+    body: '#ff4d6d',
+    shade: '#8b929c',
+    rows: [
+      '....**....',
+      '....**....',
+      '...+##+...',
+      '..+####+..',
+      '.+#o####+.',
+      '.+#o####+.',
+      '.+######+.',
+      '.+######+.',
+      '..+####+..',
+      '...++++...',
+    ],
+  },
+  'Rest token': {
+    body: '#9fb4ff',
+    shade: '#9fb4ff',
+    rows: [
+      '**********',
+      '.+oooooo+.',
+      '..+oooo+..',
+      '...+oo+...',
+      '....++....',
+      '....++....',
+      '...+..+...',
+      '..+.oo.+..',
+      '.+oooooo+.',
+      '**********',
+    ],
+  },
   'Stone Golem': {
     body: '#9aa0a6',
     shade: '#5f656c',

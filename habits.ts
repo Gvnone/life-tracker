@@ -14,7 +14,7 @@ const weekday = (day: string) => (new Date(Date.parse(day)).getUTCDay() + 6) % 7
 const mondayOf = (day: string) => addDays(day, -weekday(day));
 // shortcut: changing a habit's days re-scores past weeks too; keep dated day lists if that ever feels unfair.
 export const isDue = (h: Pick<Habit, 'days'>, day: string) => !h.days || h.days.includes(weekday(day));
-const isDay = (v: unknown): v is string =>
+export const isDay = (v: unknown): v is string =>
   typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v)) && toKey(Date.parse(v)) === v;
 
 export const toggle = (h: Habit, day: string): Habit => ({
@@ -22,28 +22,30 @@ export const toggle = (h: Habit, day: string): Habit => ({
   done: h.done.includes(day) ? h.done.filter(d => d !== day) : [...h.done, day].sort(),
 });
 
-// A streak only breaks on a due day left undone: days off in between don't count either way.
-const missed = (from: string, to: string, days?: number[]) => {
-  for (let day = addDays(from, 1); day < to; day = addDays(day, 1)) if (isDue({ days }, day)) return true;
+// A streak only breaks on a due day left undone: days off in between don't count either way, and neither do the
+// `rest` days a rest token covered (`Game.rested`).
+const missed = (from: string, to: string, days?: number[], rest?: Set<string>) => {
+  for (let day = addDays(from, 1); day < to; day = addDays(day, 1)) if (isDue({ days }, day) && !rest?.has(day)) return true;
   return false;
 };
 // The streak each tick was part of, oldest tick first.
-const runs = (done: string[], days?: number[]) => {
+const runs = (done: string[], days?: number[], rest?: Set<string>) => {
   let run = 0, prev = '';
   return [...new Set(done)].sort().map(day => {
-    run = prev && !missed(prev, day, days) ? run + 1 : 1;
+    run = prev && !missed(prev, day, days, rest) ? run + 1 : 1;
     prev = day;
     return run;
   });
 };
 
-export function currentStreak(done: string[], today: string, days?: number[]) {
+export function currentStreak(done: string[], today: string, days?: number[], rest?: Set<string>) {
   const ticks = [...new Set(done)].sort(), last = ticks[ticks.length - 1];
   // not ticked yet today doesn't break the streak
-  return last && (last === today || !missed(last, today, days)) ? runs(ticks, days)[ticks.length - 1] : 0;
+  return last && (last === today || !missed(last, today, days, rest)) ? runs(ticks, days, rest)[ticks.length - 1] : 0;
 }
 
-export const bestStreak = (done: string[], days?: number[]) => runs(done, days).reduce((a, b) => Math.max(a, b), 0);
+export const bestStreak = (done: string[], days?: number[], rest?: Set<string>) =>
+  runs(done, days, rest).reduce((a, b) => Math.max(a, b), 0);
 
 // `count` columns of Monday-to-Sunday days, oldest first, the last one being this week.
 export function weeks(today: string, count: number) {
@@ -68,9 +70,21 @@ const tickXp = (run: number) => 10 + Math.min(run - 1, 10); // +1 for every day 
 export const xpForNext = (level: number) => 40 + 20 * level;
 export const rankOf = (level: number) => RANKS[Math.min(Math.floor(level / 10), RANKS.length - 1)]; // a new rank every 10 levels
 
+// The shop. Gold comes from daily quests and bosses; every purchase is kept with the day it was made, so the game is
+// still worked out from the ticks (and the purchases). A potion heals the day it is bought. A rest token waits until
+// a day ends with habits undone, then turns that day into a rest day: no damage, and the streaks go on.
+export const QUEST_GOLD = 10;
+export const BOSS_GOLD = 2; // per boss HP
+export const POTION_HP = 50;
+export const MAX_TOKENS = 2; // the most rest tokens you can hold
+export const LEDS = ['amber', 'green', 'ice', 'rose', 'violet'] as const; // LED colours for the screen; amber is free
+export const PRICES = { potion: 30, token: 60, green: 150, ice: 150, rose: 150, violet: 150 };
+export type Item = keyof typeof PRICES;
+export type Buy = { item: Item; day: string };
+
 // What ticking today is worth (or was worth, once ticked).
-export const xpToday = (h: Habit, today: string) => {
-  const streak = currentStreak(h.done, today, h.days);
+export const xpToday = (h: Habit, today: string, rest?: Set<string>) => {
+  const streak = currentStreak(h.done, today, h.days, rest);
   return tickXp(h.done.includes(today) ? streak : streak + 1);
 };
 
@@ -85,26 +99,17 @@ export const TITLES: { name: string; how: string; got: (p: Progress) => boolean 
   { name: 'Legend', how: 'Reach rank S (level 50)', got: p => p.level >= 50 },
 ];
 
-export function play(habits: Habit[], today: string) {
-  let xp = 0, ticks = 0, best = 0;
-  const stats = { STR: 0, AGI: 0, VIT: 0, INT: 0, WIS: 0 } satisfies Record<Stat, number>;
-  for (const h of habits) {
-    for (const run of runs(h.done, h.days)) {
-      xp += tickXp(run);
-      best = Math.max(best, run);
-    }
-    ticks += h.done.length;
-    stats[h.stat] += h.done.length;
-  }
-
+export function play(habits: Habit[], today: string, bought: Buy[] = []) {
   // A day's quest is cleared when every habit due that day (and added by then) was done. Clearing it heals you;
   // the habits left undone hurt once the day is over, so today only shows what is at stake (`danger`).
-  // A day with nothing due is a rest day: no quest and no damage.
+  // A day with nothing due is a rest day: no quest and no damage. So is a missed day a rest token covers.
   const lines = habits.map(h => ({ from: h.done[0] && h.done[0] < h.created ? h.done[0] : h.created, done: new Set(h.done), days: h.days }));
-  let quests = 0, hp = MAX_HP, knockouts = 0, danger = 0;
-  let yesterday: { missed: number; ko: boolean } | null = null;
-  const first = lines.reduce((min, l) => (l.from < min ? l.from : min), today);
+  const tokens = bought.filter(b => b.item === 'token').map(b => b.day), rested = new Set<string>();
+  let quests = 0, hp = MAX_HP, knockouts = 0, danger = 0, damage = 0, used = 0;
+  let yesterday: { missed: number; ko: boolean; rested: boolean } | null = null;
+  const first = [...lines.map(l => l.from), ...bought.map(b => b.day)].reduce((min, d) => (d < min ? d : min), today);
   for (let day = first; day <= today; day = addDays(day, 1)) {
+    hp = Math.min(MAX_HP, hp + POTION_HP * bought.filter(b => b.item === 'potion' && b.day === day).length);
     const active = lines.filter(l => l.from <= day && isDue(l, day));
     if (!active.length) continue;
     const missed = active.filter(l => !l.done.has(day)).length;
@@ -113,34 +118,56 @@ export function play(habits: Habit[], today: string) {
       quests++;
       hp = Math.min(MAX_HP, hp + HEAL_HP);
     } else if (day === today) danger = missed * MISS_HP;
-    else if ((hp -= missed * MISS_HP) <= 0) {
-      knockouts++;
-      hp = MAX_HP;
-      ko = true;
+    else if (tokens.filter(d => d <= day).length > used) {
+      used++;
+      rested.add(day);
+    } else {
+      damage += missed * MISS_HP;
+      if ((hp -= missed * MISS_HP) <= 0) {
+        knockouts++;
+        hp = MAX_HP;
+        ko = true;
+      }
     }
-    if (day === addDays(today, -1)) yesterday = { missed, ko };
+    if (day === addDays(today, -1)) yesterday = { missed, ko, rested: rested.has(day) };
   }
-  xp += quests * QUEST_XP;
+
+  let xp = quests * QUEST_XP, earned = quests * QUEST_GOLD, ticks = 0, best = 0;
+  const stats = { STR: 0, AGI: 0, VIT: 0, INT: 0, WIS: 0 } satisfies Record<Stat, number>;
+  for (const h of habits) {
+    for (const run of runs(h.done, h.days, rested)) {
+      xp += tickXp(run);
+      best = Math.max(best, run);
+    }
+    ticks += h.done.length;
+    stats[h.stat] += h.done.length;
+  }
 
   // Each week's boss has 5 HP for every 7 days a habit is due that week, rounded up per habit (5 for an every-day habit;
   // in your first week only the days left count), and every tick that week hits it once, days off included.
   // Habits added later join next week's fight, so adding one never revives a boss.
   const firstDay = habits.reduce((min, h) => (h.created < min ? h.created : min), today);
-  let bosses = 0, boss = { name: '', hp: 0, hits: 0, reward: 0, won: false, left: 0 };
+  let bosses = 0, boss = { name: '', hp: 0, hits: 0, reward: 0, gold: 0, won: false, left: 0 };
   for (let mon = mondayOf(firstDay); mon <= today; mon = addDays(mon, 7)) {
     const start = mon < firstDay ? firstDay : mon, sun = addDays(mon, 6);
     const left = Array.from({ length: daysBetween(start, sun) + 1 }, (_, i) => addDays(start, i));
     const hp = habits.filter(h => h.created <= start).reduce((n, h) => n + Math.ceil((left.filter(d => isDue(h, d)).length * 5) / 7), 0);
     const hits = habits.reduce((n, h) => n + h.done.filter(d => d >= mon && d <= sun).length, 0);
     const won = hp > 0 && hits >= hp;
-    boss = { name: BOSSES[Math.floor(Date.parse(mon) / (7 * DAY)) % BOSSES.length], hp, hits: Math.min(hits, hp), reward: hp * BOSS_XP, won, left: daysBetween(today, sun) + 1 };
+    boss = {
+      name: BOSSES[Math.floor(Date.parse(mon) / (7 * DAY)) % BOSSES.length], hp, hits: Math.min(hits, hp), reward: hp * BOSS_XP, gold: hp * BOSS_GOLD,
+      won, left: daysBetween(today, sun) + 1,
+    };
     if (won) {
       bosses++;
       xp += boss.reward;
+      earned += boss.gold;
     }
   }
 
   xp = Math.max(0, xp - knockouts * KO_XP);
+  // shortcut: gold goes below 0 if you untick days whose gold was already spent; refuse such an untick if it ever matters.
+  const gold = earned - bought.reduce((n, b) => n + PRICES[b.item], 0);
   let level = 1, into = xp;
   while (into >= xpForNext(level)) {
     into -= xpForNext(level);
@@ -153,10 +180,30 @@ export function play(habits: Habit[], today: string) {
   const questToday = due.length > 0 && due.every(h => h.done.includes(today));
   return {
     xp, level, into, next: xpForNext(level), rank: rankOf(level), stats, top, class: level >= CLASS_LEVEL ? CLASSES[top] : null,
-    quests, questToday, restToday: habits.length > 0 && !due.length, boss, bosses, titles, hp, knockouts, danger, yesterday,
+    quests, questToday, restToday: habits.length > 0 && !due.length, boss, bosses, titles, hp, knockouts, danger, damage, yesterday,
+    gold, earned, tokens: tokens.length - used, used, rested,
   };
 }
 export type Game = ReturnType<typeof play>;
+
+// A report on days that ended while the app was closed: on the first visit of a new week, the week before; after two
+// days or more away, everything since the last visit (`last`). Null when there is nothing to report.
+export function recap(habits: Habit[], bought: Buy[], last: string, today: string) {
+  const away = daysBetween(last, today) >= 2;
+  if (!habits.length || (!away && mondayOf(today) <= mondayOf(last))) return null;
+  const from = away ? last : addDays(mondayOf(today), -7), to = away ? today : mondayOf(today);
+  // The game as it stood when `day` began: ticks and purchases from `end` on don't count yet.
+  const at = (day: string, end = day) =>
+    play(habits.map(h => ({ ...h, done: h.done.filter(d => d < end) })), day, bought.filter(b => b.day < end));
+  const a = at(from), b = at(to);
+  const days = Array.from({ length: daysBetween(from, to) }, (_, i) => addDays(from, i));
+  return {
+    away, from, days: days.length, due: days.filter(d => habits.some(h => h.created <= d && isDue(h, d))).length,
+    quests: b.quests - a.quests, xp: b.xp - a.xp, gold: b.earned - a.earned, damage: b.damage - a.damage,
+    knockouts: b.knockouts - a.knockouts, tokens: b.used - a.used, boss: away ? null : at(addDays(to, -1), to).boss,
+  };
+}
+export type Recap = NonNullable<ReturnType<typeof recap>>;
 
 // The evening reminders to plan: one at `hour` on each of the next `count` days with habits due, naming what is left.
 // Today's is skipped once its quest is cleared or the hour has passed; the app plans them again after every change.
@@ -201,4 +248,24 @@ export function parseSave(text: string, today: string): Habit[] | null {
     });
   }
   return new Set(habits.map(h => h.id)).size === habits.length ? habits : null;
+}
+
+// Reads the purchases from the same text (stored as `{ bought }`); save files from before the shop have none.
+export function parseBought(text: string): Buy[] | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (Array.isArray(data)) return [];
+  const list = (data as { bought?: unknown } | null)?.bought ?? [];
+  if (!Array.isArray(list)) return null;
+  const out: Buy[] = [];
+  for (const b of list) {
+    const { item, day } = (b ?? {}) as Record<string, unknown>;
+    if (typeof item !== 'string' || !Object.keys(PRICES).includes(item) || !isDay(day)) return null;
+    out.push({ item: item as Item, day });
+  }
+  return out.sort((x, y) => (x.day < y.day ? -1 : x.day > y.day ? 1 : 0));
 }
