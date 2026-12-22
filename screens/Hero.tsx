@@ -1,126 +1,89 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { CLASS_LEVEL, type Game, MAX_HP, MISS_HP, type Stat, STATS, TITLES } from '../habits';
-import { alpha, C, F, glow, onPaint, RANK_INK, STAT_INK } from '../theme';
-import { Bar, Card, Head, Icon, type IconName, Ring, Screen, Title, ts } from '../ui';
+import { BOSS_ART, type IconArt } from '../art';
+import { Dots, LedIcon } from '../board';
+import { BADGES, BONUS, BOSSES, CLASS_LEVEL, type Game, STAT_KEYS, STATS, statLevel, ticksFor } from '../habits';
+import { C, F, STAT_INK } from '../theme';
+import { cap, Head, Leds, low, plural, RoundButton, Row, Screen, ts } from '../ui';
 
-const STAT_KEYS = Object.keys(STATS) as Stat[];
+const STAT_ICON: Record<keyof typeof STATS, IconArt> = { STR: 'sword', AGI: 'wing', VIT: 'shield', INT: 'bulb', WIS: 'eye' };
 
-// Who you are in the game: level, rank, class, title, stats and the titles still to earn.
-export function Hero({ game }: { game: Game }) {
-  const tone = RANK_INK[game.rank];
-  const top = Math.max(...Object.values(game.stats), 10);
+// You: your class and stats, the badges you earned, and every boss you met.
+export function Hero({ game, onSettings }: { game: Game; onSettings: () => void }) {
+  const title = game.titles[game.titles.length - 1];
+  const record = [
+    `${plural(game.quests, 'quest')} cleared`, game.perfect && plural(game.perfect, 'perfect week'), game.knockouts && plural(game.knockouts, 'knockout'),
+  ].filter(Boolean).join(', ');
   return (
     <Screen>
-      <Title kicker="Your character" title="Hero" />
-      <Card style={s.profile}>
-        <Ring size={156} value={game.into} max={game.next} lap={game.level} dots={40} label={`Level ${game.level}, ${game.into} of ${game.next} XP`}>
-          <Text style={s.lvLabel}>LEVEL</Text>
-          <Text style={s.lv}>{game.level}</Text>
-        </Ring>
-        <View style={[s.rank, { borderColor: alpha(tone, 0.6), backgroundColor: alpha(tone, 0.12) }]}>
-          <Icon name="diamond" size={12} color={tone} />
-          <Text style={[s.rankText, { color: tone }]}>Rank {game.rank}</Text>
+      <View style={s.top}>
+        <View style={s.grow}>
+          <Text style={ts.title} accessibilityRole="header">{game.class ?? 'Novice'}</Text>
+          <Text style={ts.body}>{title ? `Known as ${title}. ` : ''}{(game.next - game.into).toLocaleString('en-GB')} XP to level {game.level + 1}.</Text>
+          <Text style={ts.body}>{cap(record)}.</Text>
         </View>
-        <View style={s.who}>
-          <Text style={s.className}>{game.class ?? 'No class yet'}</Text>
-          <Text style={ts.body}>{game.titles[game.titles.length - 1] ?? 'No title yet'}</Text>
-        </View>
-        <View style={s.meters}>
-          <Meter label="XP" right={`${game.into} / ${game.next} to level ${game.level + 1}`} tone={C.led} />
-          <Bar value={game.into} max={game.next} color={C.led} lap={game.level} />
-          <Meter label="HP" right={`${game.hp} / ${MAX_HP}`} tone={C.hp} />
-          <Bar value={game.hp} max={MAX_HP} color={C.hp} cells={MAX_HP / MISS_HP} height={10} />
-        </View>
-      </Card>
-
-      <Card>
-        <Head title="Stats" right={game.class ? `Class ${game.class}` : `Class at level ${CLASS_LEVEL}`} />
-        {STAT_KEYS.map(k => (
-          <View key={k} style={s.stat} accessible accessibilityLabel={`${STATS[k]} ${game.stats[k]}`}>
-            <View style={s.statHead}>
-              <Text style={[s.statKey, { color: STAT_INK[k] }]}>{k}</Text>
-              <Text style={s.statName}>{STATS[k]}</Text>
-              <Text style={s.statNum}>{game.stats[k]}</Text>
-            </View>
-            <Bar value={game.stats[k]} max={top} color={STAT_INK[k]} height={6} />
-          </View>
-        ))}
-        <Text style={ts.small}>
-          {game.class ? `Your top stat, ${STATS[game.top]}, makes you a ${game.class}.` : `At level ${CLASS_LEVEL} your top stat gives you a class.`}
-        </Text>
-      </Card>
-
-      <View style={s.tiles}>
-        <Tile label="Quests" value={game.quests} icon="checkmark-done" />
-        <Tile label="Bosses" value={game.bosses} icon="skull-outline" />
-        <Tile label="Knockouts" value={game.knockouts} icon="heart-dislike-outline" />
+        <RoundButton icon="settings-sharp" label="Settings" onPress={onSettings} />
       </View>
 
-      <Card>
-        <Head title="Titles" right={`${game.titles.length} of ${TITLES.length}`} />
-        {TITLES.map(t => {
-          const got = game.titles.includes(t.name);
+      <Head title="Stats" />
+      <Text style={ts.body}>
+        {game.class ? `Your class doubles the ${STATS[game.top].toLowerCase()} bonus.` : `At level ${CLASS_LEVEL} your best stat gives you a class.`}
+      </Text>
+      {STAT_KEYS.map(k => {
+        const level = statLevel(game.stats[k]), from = ticksFor(level), to = ticksFor(level + 1), left = to - game.stats[k], now = game.bonus[k], then = game.tomorrow[k];
+        return (
+          <Row
+            key={k}
+            art={<LedIcon name={STAT_ICON[k]} color={STAT_INK[k]} size={36} dim={level ? 1 : 0.45} unlit={false} />}
+            title={STATS[k]}
+            text={then > now ? `${BONUS[k].says(then)}, from tomorrow` : now ? BONUS[k].says(now) : `At level 1: ${low(BONUS[k].says(BONUS[k].per))}`}
+            right={<Text style={ts.number} accessibilityLabel={`Level ${level}`}>{level}</Text>}
+          >
+            <View style={s.way}>
+              <Leds value={game.stats[k] - from} max={to - from} color={STAT_INK[k]} count={12} />
+              <Text style={ts.small}>{plural(left, 'tick')} to level {level + 1}</Text>
+            </View>
+          </Row>
+        );
+      })}
+
+      <Head title="Bosses" right={`${Object.keys(game.beaten).length} of ${BOSSES.length} beaten`} />
+      <View style={s.bosses}>
+        {BOSSES.map(b => {
+          const times = game.beaten[b.name] ?? 0, here = b.name === game.boss.name && game.boss.max > 0, known = times > 0 || here;
           return (
-            <View key={t.name} style={[s.titleRow, !got && s.locked]} accessible accessibilityLabel={`${t.name}: ${got ? 'earned' : t.how}`}>
-              <View style={[s.medal, got && s.medalOn]}>
-                <Icon name={got ? 'trophy' : 'lock-closed'} size={15} color={got ? C.ledInk : C.ink3} />
-              </View>
-              <View style={s.grow}>
-                <Text style={ts.name}>{t.name}</Text>
-                <Text style={ts.small}>{t.how}</Text>
-              </View>
+            <View key={b.name} style={s.boss} accessible accessibilityLabel={known ? `${b.name}, weak to ${STATS[b.weak].toLowerCase()}. ${times ? `Beaten ${plural(times, 'time')}` : 'This week'}` : 'A boss you have not met yet'}>
+              <Dots art={BOSS_ART[b.name]} height={56} shadow={known ? undefined : C.line} unlit={false} />
+              <Text style={[ts.small, s.center, known && { color: C.ink }]} numberOfLines={1}>{known ? b.name.split(' ')[1] : 'Not met yet'}</Text>
+              <Text style={[ts.small, s.center]} numberOfLines={1}>{times ? `Beaten ${times === 1 ? 'once' : times === 2 ? 'twice' : `${times} times`}` : here ? 'This week' : ' '}</Text>
             </View>
           );
         })}
-      </Card>
+      </View>
+
+      <Head title="Badges" right={`${game.titles.length} of ${BADGES.length}`} />
+      {BADGES.map((b, i) => {
+        const got = game.badges[i] >= b.goal;
+        return (
+          <Row
+            key={b.name}
+            art={<LedIcon name="trophy" color={got ? C.gold : C.line2} size={30} unlit={false} />}
+            title={b.name}
+            text={b.how}
+            quiet={!got}
+            right={got ? undefined : <Text style={s.count}>{game.badges[i].toLocaleString('en-GB')} of {b.goal.toLocaleString('en-GB')}</Text>}
+          />
+        );
+      })}
     </Screen>
   );
 }
 
-const Meter = ({ label, right, tone }: { label: string; right: string; tone: string }) => (
-  <View style={s.meterHead}>
-    <Text style={[s.meterLabel, { color: tone }]}>{label}</Text>
-    <Text style={s.meterNum}>{right}</Text>
-  </View>
-);
-
-const Tile = ({ label, value, icon }: { label: string; value: number; icon: IconName }) => (
-  <View style={s.tile} accessible accessibilityLabel={`${label} ${value}`}>
-    <Icon name={icon} size={16} color={C.ink3} />
-    <Text style={s.tileNum}>{value}</Text>
-    <Text style={s.tileLabel}>{label}</Text>
-  </View>
-);
-
-const makeStyles = () => StyleSheet.create({
+const s = StyleSheet.create({
   grow: { flex: 1 },
-  profile: { alignItems: 'center', paddingTop: 24, gap: 12 },
-  lvLabel: { fontFamily: F.bold, fontSize: 11, letterSpacing: 2, color: C.ink3 },
-  lv: { fontFamily: F.dot, fontSize: 52, lineHeight: 58, color: C.led, textShadowColor: glow(0.6), textShadowRadius: 14, textShadowOffset: { width: 0, height: 0 } },
-  rank: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingHorizontal: 12, borderRadius: 99, borderWidth: 1 },
-  rankText: { fontFamily: F.bold, fontSize: 13 },
-  who: { alignItems: 'center', gap: 2 },
-  className: { fontFamily: F.title, fontSize: 26, color: C.ink },
-  meters: { alignSelf: 'stretch', gap: 8, marginTop: 6 },
-  meterHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 4 },
-  meterLabel: { fontFamily: F.bold, fontSize: 13, letterSpacing: 1 },
-  meterNum: { fontFamily: F.medium, fontSize: 13, color: C.ink2, fontVariant: ['tabular-nums'] },
-
-  stat: { gap: 6 },
-  statHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  statKey: { fontFamily: F.bold, fontSize: 13, width: 34 },
-  statName: { flex: 1, fontFamily: F.medium, fontSize: 14, color: C.ink2 },
-  statNum: { fontFamily: F.bold, fontSize: 14, color: C.ink, fontVariant: ['tabular-nums'] },
-
-  tiles: { flexDirection: 'row', gap: 10 },
-  tile: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 14, borderRadius: 20, backgroundColor: C.card, borderWidth: 1, borderColor: C.line },
-  tileNum: { fontFamily: F.dot, fontSize: 30, lineHeight: 36, color: C.ink },
-  tileLabel: { fontFamily: F.semi, fontSize: 12, color: C.ink3 },
-
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  locked: { opacity: 0.55 },
-  medal: { width: 34, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: C.raised, borderWidth: 1, borderColor: C.line },
-  medalOn: { backgroundColor: C.led, borderColor: C.led, boxShadow: `0 0 14px ${glow(0.45)}` },
+  center: { textAlign: 'center' },
+  top: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  way: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
+  bosses: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18, paddingTop: 6 },
+  boss: { width: '33.33%', alignItems: 'center', gap: 2 },
+  count: { fontFamily: F.semi, fontSize: 14, color: C.ink2 },
 });
-let s = makeStyles();
-onPaint(() => (s = makeStyles()));

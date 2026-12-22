@@ -1,8 +1,10 @@
-// Makes the app's 8-bit sound effects from plain square and triangle waves: node assets/sfx/make.mjs
+// Makes the app's 8-bit sound effects from plain square and triangle waves and noise: node assets/sfx/make.mjs
 import { writeFileSync } from 'node:fs';
 
 const RATE = 22050;
-const wave = { square: (p, duty) => (p % 1 < duty ? 1 : -1), triangle: p => 1 - 4 * Math.abs((p % 1) - 0.5) };
+// Noise is a new value every cycle, from a fixed list, so the files come out the same every time.
+const hiss = n => (((Math.sin(n * 127.1) * 43758.5453) % 1) + 1) % 1;
+const wave = { square: (p, duty) => (p % 1 < duty ? 1 : -1), triangle: p => 1 - 4 * Math.abs((p % 1) - 0.5), noise: p => 2 * hiss(Math.floor(p)) - 1 };
 
 // Each note: a frequency (or [from, to] to slide), a length in ms, a wave, a volume; it fades out by its end.
 function render(notes) {
@@ -42,7 +44,10 @@ function wav(samples) {
 
 const thin = f => ({ f, ms: 70, duty: 0.25 });
 const SOUNDS = {
-  tick: [{ f: 1047, ms: 30, duty: 0.25 }, { f: 1568, ms: 55, duty: 0.25 }],
+  // Six ticks up a pentatonic scale: every habit of the day sounds a step higher.
+  ...Object.fromEntries([784, 880, 1047, 1175, 1319, 1568].map((f, i) => [`tick${i + 1}`, [{ f, ms: 30, duty: 0.25 }, { f: f * 1.5, ms: 55, duty: 0.25 }]])),
+  hit: [{ f: [9000, 1500], ms: 40, type: 'noise', vol: 0.3 }, { f: [180, 60], ms: 90, type: 'triangle', vol: 0.6 }],
+  crit: [{ f: [12000, 900], ms: 90, type: 'noise', vol: 0.36 }, { f: [240, 45], ms: 220, type: 'triangle', vol: 0.7 }],
   clear: [...[523, 659, 784].map(thin), { f: 1047, ms: 240, duty: 0.25 }],
   fanfare: [...[392, 523, 659, 784].map(f => ({ f, ms: 90 })), { f: 1047, ms: 460 }],
   coin: [...[1047, 1319, 1568].map(f => ({ f, ms: 40, type: 'triangle', vol: 0.45 })), { f: 2093, ms: 220, type: 'triangle', vol: 0.4 }],

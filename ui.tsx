@@ -1,66 +1,60 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { BlurView } from 'expo-blur';
-import { type ComponentProps, createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useReducer, useRef } from 'react';
 import {
-  AccessibilityInfo, Animated, BackHandler, Easing, KeyboardAvoidingView, PanResponder, Platform, Pressable, type PressableProps, ScrollView,
+  AccessibilityInfo, Animated, BackHandler, Easing, KeyboardAvoidingView, PanResponder, Pressable, type PressableProps, ScrollView,
   type StyleProp, StyleSheet, Text, View, type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KO_XP, MAX_HP, type Recap, type Stat } from './habits';
-import { SPRITES } from './sprites';
-import { alpha, C, F, glow, motion, NATIVE, onPaint, STAT_INK } from './theme';
+import Svg, { Path } from 'react-native-svg';
+import { LedIcon } from './board';
+import { alpha, C, F, glow, motion, NATIVE, onPaint } from './theme';
 
 export const Icon = Ionicons;
 export type IconName = ComponentProps<typeof Ionicons>['name'];
-export type Note = { id: number; kicker?: string; big: string; small?: string; tone?: string };
-const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+export const plural = (n: number, word: string) => `${n.toLocaleString('en-GB')} ${word}${n === 1 ? '' : 's'}`;
+export const cap = (w: string) => w[0].toUpperCase() + w.slice(1);
+export const low = (w: string) => w[0].toLowerCase() + w.slice(1);
+export const list = (words: (string | false | 0 | null | undefined)[]) => {
+  const all = words.filter(Boolean);
+  return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : String(all[0] ?? '');
+};
+// A day key as people say it: "Tuesday 22 December".
+export const dateText = (day: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', o);
+};
 
-// The room the floating top bar and tab bar take, so a screen can scroll under them.
-export const Room = createContext({ top: 0, bottom: 0 });
-
-export function Screen({ children }: { children: ReactNode }) {
-  const { top, bottom } = useContext(Room);
-  return (
-    <ScrollView
-      contentContainerStyle={[s.screen, { paddingTop: top + 14, paddingBottom: bottom + 28 }]}
-      scrollIndicatorInsets={{ top, bottom }}
-      keyboardShouldPersistTaps="handled"
-      automaticallyAdjustKeyboardInsets
-    >
-      {children}
-    </ScrollView>
-  );
-}
-
-export const Title = ({ kicker, title, right }: { kicker?: string; title: string; right?: ReactNode }) => (
-  <View style={s.titleRow}>
-    <View style={s.grow}>
-      {kicker && <Text style={ts.kicker}>{kicker}</Text>}
-      <Text style={s.title} accessibilityRole="header">{title}</Text>
-    </View>
-    {right}
-  </View>
+export const Screen = ({ children }: { children: ReactNode }) => (
+  <ScrollView contentContainerStyle={s.screen} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>{children}</ScrollView>
 );
-
-export const Card = ({ lit, style, children }: { lit?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) => (
-  <View style={[s.card, lit && s.cardLit, style]}>{children}</View>
-);
-
-// A card's heading: a lit LED pip and a small caps title, with something on the right.
 export const Head = ({ title, right }: { title: string; right?: ReactNode }) => (
   <View style={s.head}>
-    <View style={s.pip} />
-    <Text style={s.eyebrow} accessibilityRole="header">{title}</Text>
-    {typeof right === 'string' ? <Text style={s.headRight}>{right}</Text> : right}
+    <Text style={s.headText} accessibilityRole="header">{title}</Text>
+    {typeof right === 'string' ? <Text style={ts.small}>{right}</Text> : right}
   </View>
 );
 
-export const Term = ({ label, value, tone = C.ink2 }: { label: string; value: string; tone?: string }) => (
-  <View style={s.term}>
-    <Text style={s.termLabel}>{label}</Text>
-    <Text style={[s.termValue, { color: tone }]}>{value}</Text>
-  </View>
-);
+// A line in a list: a picture, a name with something about it, and what you can do on the right.
+type RowProps = { art: ReactNode; title: string; text: ReactNode; quiet?: boolean; right?: ReactNode; onPress?: () => void; label?: string; children?: ReactNode };
+export function Row({ art, title, text, quiet, right, onPress, label, children }: RowProps) {
+  const main = (
+    <>
+      <View style={s.rowArt}>{art}</View>
+      <View style={s.grow}>
+        <Text style={[ts.name, quiet && { color: C.ink2 }]} numberOfLines={2}>{title}</Text>
+        {text ? <Text style={ts.small}>{text}</Text> : null}
+        {children}
+      </View>
+    </>
+  );
+  return (
+    <View style={s.row}>
+      {onPress ? <Pressable onPress={onPress} style={s.rowMain} accessibilityRole="button" accessibilityLabel={label}>{main}</Pressable> : <View style={s.rowMain}>{main}</View>}
+      {right}
+    </View>
+  );
+}
 
 const Springy = Animated.createAnimatedComponent(Pressable);
 type PressProps = Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle>; scale?: number };
@@ -85,8 +79,7 @@ export function Press({ style, scale = 0.97, onPressIn, onPressOut, ...rest }: P
 }
 
 type ButtonProps = {
-  label: string; onPress: () => void; icon?: IconName; kind?: 'primary' | 'ghost' | 'danger'; disabled?: boolean; a11y?: string;
-  style?: StyleProp<ViewStyle>;
+  label: string; onPress: () => void; icon?: IconName; kind?: 'primary' | 'ghost' | 'danger'; disabled?: boolean; a11y?: string; style?: StyleProp<ViewStyle>;
 };
 export function Button({ label, onPress, icon, kind = 'primary', disabled, a11y, style }: ButtonProps) {
   const ink = kind === 'primary' ? C.ledInk : kind === 'danger' ? C.hp : C.ink;
@@ -94,7 +87,7 @@ export function Button({ label, onPress, icon, kind = 'primary', disabled, a11y,
     <Press
       onPress={onPress}
       disabled={disabled}
-      style={[s.button, kind === 'primary' ? s.buttonPrimary : s.buttonGhost, kind === 'danger' && s.buttonDanger, disabled && s.dim, style]}
+      style={[s.button, kind === 'primary' ? s.buttonPrimary : s.buttonGhost, disabled && s.dim, style]}
       accessibilityRole="button"
       accessibilityLabel={a11y ?? label}
       aria-disabled={disabled}
@@ -104,19 +97,31 @@ export function Button({ label, onPress, icon, kind = 'primary', disabled, a11y,
     </Press>
   );
 }
+export const RoundButton = ({ icon, label, onPress, disabled }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean }) => (
+  <Press onPress={onPress} disabled={disabled} style={[s.round, disabled && s.dim]} scale={0.88} accessibilityRole="button" accessibilityLabel={label} aria-disabled={disabled}>
+    <Icon name={icon} size={20} color={C.ink} />
+  </Press>
+);
+
+// What something costs. Tapping it buys it.
+export const Price = ({ price, label, disabled, onPress }: { price: number; label: string; disabled: boolean; onPress: () => void }) => (
+  <Press onPress={onPress} disabled={disabled} style={[s.price, disabled && s.dim]} scale={0.92} accessibilityRole="button" accessibilityLabel={label} aria-disabled={disabled}>
+    <LedIcon name="coin" color={C.gold} size={20} unlit={false} />
+    <Text style={s.priceText}>{price}</Text>
+  </Press>
+);
 
 type ChipProps = {
   label: string; on: boolean; onPress: () => void; tone?: string; disabled?: boolean; role?: 'radio' | 'checkbox' | 'button'; a11y?: string;
   style?: StyleProp<ViewStyle>; children?: ReactNode;
 };
-export function Chip({ label, on, onPress, tone, disabled, role = 'radio', a11y, style, children }: ChipProps) {
-  const lit = tone ?? C.led;
+export function Chip({ label, on, onPress, tone = C.led, disabled, role = 'radio', a11y, style, children }: ChipProps) {
   return (
     <Press
       onPress={onPress}
       disabled={disabled}
       scale={0.93}
-      style={[s.chip, on && { backgroundColor: lit, borderColor: lit, boxShadow: `0 0 16px ${alpha(lit, 0.35)}` }, disabled && s.dim, style]}
+      style={[s.chip, on && { backgroundColor: tone, borderColor: tone }, style]}
       accessibilityRole={role}
       aria-checked={role === 'button' ? undefined : on}
       accessibilityLabel={a11y ?? label}
@@ -126,6 +131,15 @@ export function Chip({ label, on, onPress, tone, disabled, role = 'radio', a11y,
     </Press>
   );
 }
+
+// A question in a form with its answer.
+export const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
+  <View style={s.field}>
+    <Text style={ts.label}>{label}</Text>
+    {hint && <Text style={[ts.small, s.fieldHint]}>{hint}</Text>}
+    {children}
+  </View>
+);
 
 // Seven chips, Monday first; lit means due. The last lit day can't be turned off.
 export const Days = ({ days, onChange }: { days: number[]; onChange: (days: number[]) => void }) => (
@@ -148,134 +162,104 @@ export const Days = ({ days, onChange }: { days: number[]; onChange: (days: numb
   </View>
 );
 
-export const Tag = ({ stat }: { stat: Stat }) => (
-  <View style={[s.tag, { backgroundColor: alpha(STAT_INK[stat], 0.15) }]}>
-    <Text style={[s.tagText, { color: STAT_INK[stat] }]}>{stat}</Text>
-  </View>
-);
-
-export const Coin = ({ size = 14 }: { size?: number }) => (
-  <View style={[s.coin, { width: size, height: size, borderRadius: size, borderWidth: Math.max(2, Math.round(size / 6)) }]} />
-);
-
-type RingProps = { size: number; value: number; max: number; dots?: number; color?: string; lap?: number; label?: string; children?: ReactNode };
-// A circle of LED dots that light up with progress. When `lap` (the level) goes up it fills all the way first.
-export function Ring({ size, value, max, dots = 24, color, lap = 0, label, children }: RingProps) {
-  const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
-  const p = useRef(new Animated.Value(ratio)).current;
-  const laps = useRef(lap);
-  useEffect(() => {
-    const to = (v: number, duration = motion.calm ? 0 : 700) =>
-      Animated.timing(p, { toValue: v, duration, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE });
-    (lap > laps.current ? Animated.sequence([to(1), to(0, 0), to(ratio)]) : to(ratio)).start();
-    laps.current = lap;
-  }, [ratio, lap, p]);
-  const lights = useMemo(
-    () => Array.from({ length: dots }, (_, i) => p.interpolate({ inputRange: [i / dots, (i + 1) / dots], outputRange: [0.14, 1], extrapolate: 'clamp' })),
-    [dots, p],
-  );
-  const ink = color ?? C.led, d = Math.max(3, Math.round(size / 14)), r = size / 2 - d;
+const dot = (x: number, y: number) => `M${x} ${y}h.01`;
+// Small LEDs in a row that light up with progress.
+export function Leds({ value, max, count = 10, color = C.led, pitch = 9 }: { value: number; max: number; count?: number; color?: string; pitch?: number }) {
+  const lit = max > 0 ? Math.min(count, Math.floor((value / max) * count + 1e-9) || (value > 0 ? 1 : 0)) : 0;
+  const path = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => dot(from + i + 0.5, 0.5)).join('');
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessible={!!label} accessibilityLabel={label}>
-      {lights.map((opacity, i) => {
-        const t = (i / dots) * 2 * Math.PI - Math.PI / 2;
-        const at = { left: size / 2 + r * Math.cos(t) - d / 2, top: size / 2 + r * Math.sin(t) - d / 2 };
-        return <Animated.View key={i} style={[s.light, at, { width: d, height: d, backgroundColor: ink, boxShadow: `0 0 ${d + 3}px ${alpha(ink, 0.8)}`, opacity }]} />;
-      })}
-      {children}
-    </View>
+    <Svg width={count * pitch} height={pitch} viewBox={`0 0 ${count} 1`}>
+      {lit < count && <Path d={path(lit, count)} stroke={C.line} strokeWidth={0.66} strokeLinecap="round" />}
+      {lit > 0 && <Path d={path(0, lit)} stroke={color} strokeWidth={0.66} strokeLinecap="round" />}
+    </Svg>
   );
 }
 
-type BarProps = { value: number; max: number; color: string; height?: number; lap?: number; cells?: number };
-// A bar that slides to its value; `cells` cuts it into segments (one HP cell is one missed habit).
-export function Bar({ value, max, color, height = 8, lap = 0, cells = 0 }: BarProps) {
-  const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
-  const w = useRef(new Animated.Value(ratio)).current;
-  const laps = useRef(lap);
-  useEffect(() => {
-    const to = (v: number, duration = motion.calm ? 0 : 600) =>
-      Animated.timing(w, { toValue: v, duration, easing: Easing.out(Easing.cubic), useNativeDriver: false });
-    (lap > laps.current ? Animated.sequence([to(1), to(0, 0), to(ratio)]) : to(ratio)).start();
-    laps.current = lap;
-  }, [ratio, lap, w]);
-  const width = w.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] });
+// A day as a column of LEDs, one for every habit due, lit from the bottom for the ones done.
+export function Stack({ due, done, color = C.led, height }: { due: number; done: number; color?: string; height: number }) {
+  const pitch = Math.min(10, height / Math.max(1, due)), path = (from: number, to: number) =>
+    Array.from({ length: to - from }, (_, i) => dot(5, height - pitch * (from + i + 0.5))).join('');
   return (
-    <View style={[s.track, { height }]}>
-      <Animated.View style={[s.fill, { width, backgroundColor: color, boxShadow: `0 0 12px ${alpha(color, 0.5)}` }]} />
-      {cells > 1 && (
-        <View style={s.cells}>
-          {Array.from({ length: cells }, (_, i) => <View key={i} style={[s.cell, i === cells - 1 && s.cellLast]} />)}
-        </View>
-      )}
-    </View>
+    <Svg width={10} height={height}>
+      {due > done && <Path d={path(done, due)} stroke={C.line2} strokeWidth={pitch * 0.72} strokeLinecap="round" />}
+      {done > 0 && <Path d={path(0, done)} stroke={color} strokeWidth={pitch * 0.72} strokeLinecap="round" />}
+      {!due && <Path d={`M2.5 ${height - 4}h5`} stroke={C.line2} strokeWidth={2} strokeLinecap="round" />}
+    </Svg>
   );
 }
 
-const EYE = '#ffe9a8', BONE = '#efe9d8';
-// Pixel art drawn as LED dots, unlit ones faintly visible like on a real dot-matrix panel.
-export function Sprite({ name, size, dead = false }: { name: string; size: number; dead?: boolean }) {
-  const art = SPRITES[name] ?? SPRITES['Stone Golem'];
-  const px = size / art.rows.length, d = px * 0.84;
-  const ink: Record<string, string> = dead
-    ? { '#': '#2f353e', '+': '#232830', o: '#181c21', '*': '#2f353e' }
-    : { '#': art.body, '+': art.shade, o: EYE, '*': BONE };
+const ring = (r: number, from: number, to: number, count: number) =>
+  Array.from({ length: to - from }, (_, i) => {
+    const a = ((from + i) / count) * 2 * Math.PI - Math.PI / 2;
+    return dot(28 + r * Math.cos(a), 28 + r * Math.sin(a));
+  }).join('');
+type LampProps = { on: boolean; value?: number; goal?: number; onPress: () => void; label: string };
+// The big arcade button that ticks a habit. Its ring of LEDs shows how far a counted habit is; done, the whole lamp lights up.
+export function Lamp({ on, value = 0, goal = 1, onPress, label }: LampProps) {
+  const pop = useRef(new Animated.Value(1)).current, was = useRef(on);
+  useEffect(() => {
+    if (on && !was.current && !motion.calm) {
+      pop.setValue(0.7);
+      Animated.spring(pop, { toValue: 1, friction: 4, tension: 160, useNativeDriver: NATIVE }).start();
+    }
+    was.current = on;
+  }, [on, pop]);
+  const count = goal > 1 && goal <= 16 ? goal : 16, lit = on ? count : Math.min(count - 1, Math.floor((value / goal) * count));
   return (
-    <View style={{ width: size, height: size }} accessible accessibilityRole="image" accessibilityLabel={name}>
-      {art.rows.map((row, y) => (
-        <View key={y} style={s.pxRow}>
-          {[...row].map((ch, x) => (
-            <View key={x} style={{ width: d, height: d, margin: (px - d) / 2, borderRadius: d, backgroundColor: ink[ch] ?? 'rgba(255,255,255,0.04)' }} />
-          ))}
-        </View>
-      ))}
-    </View>
+    <Press
+      onPress={onPress}
+      style={s.lamp}
+      scale={0.9}
+      accessibilityRole="checkbox"
+      aria-checked={on ? true : value > 0 ? 'mixed' : false}
+      accessibilityLabel={label}
+    >
+      <Svg width={56} height={56} style={StyleSheet.absoluteFill}>
+        {lit < count && <Path d={ring(25, lit, count, count)} stroke={C.line2} strokeWidth={3.4} strokeLinecap="round" />}
+        {lit > 0 && <Path d={ring(25, 0, lit, count)} stroke={C.led} strokeWidth={3.4} strokeLinecap="round" />}
+      </Svg>
+      <Animated.View style={[s.lampFace, on && s.lampOn, { transform: [{ scale: pop }] }]}>
+        {on ? <Icon name="checkmark-sharp" size={24} color={C.ledInk} /> : value > 0 ? <Text style={s.lampText}>{value > 999 ? `${Math.round(value / 100) / 10}K` : value}</Text> : null}
+      </Animated.View>
+    </Press>
   );
 }
 
 // A number that floats up and fades, like "+14 XP" from a tick.
-export function Float({ text, color, style }: { text: string; color: string; style: ViewStyle }) {
+export function Float({ text, style }: { text: string; style: ViewStyle }) {
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.timing(a, { toValue: 1, duration: motion.calm ? 0 : 900, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }).start();
+    Animated.timing(a, { toValue: 1, duration: 1000, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }).start();
   }, [a]);
+  if (motion.calm) return null;
   const move = {
     opacity: a.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 1, 0] }),
-    transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [0, -34] }) }, { scale: a.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0.7, 1.1, 1] }) }],
+    transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [0, -22] }) }],
   };
   return (
     <Animated.View style={[s.float, style, move]} pointerEvents="none">
-      <Text style={[s.floatText, { color, textShadowColor: alpha(color, 0.7) }]} numberOfLines={1}>{text}</Text>
+      <Text style={s.floatText} numberOfLines={1}>{text}</Text>
     </Animated.View>
   );
 }
 
-// Time left before the daily quest resets.
-export function Countdown({ today }: { today: string }) {
-  const [now, setNow] = useState(Date.now);
+// The time, now and at least every 10 seconds.
+export function useNow() {
+  const [, tick] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    const t = setInterval(tick, 10_000);
     return () => clearInterval(t);
   }, []);
-  const [y, m, d] = today.split('-').map(Number);
-  const left = Math.max(0, new Date(y, m - 1, d + 1).getTime() - now);
-  const two = (n: number) => String(n).padStart(2, '0');
-  const h = Math.floor(left / 3_600_000), min = Math.floor(left / 60_000) % 60, sec = Math.floor(left / 1000) % 60;
-  return (
-    <View style={s.timer} accessible accessibilityLabel={`Resets in ${h} hours ${min} minutes`}>
-      <Icon name="time-outline" size={14} color={C.ink2} />
-      <Text style={s.timerText}>{two(h)}:{two(min)}:{two(sec)}</Text>
-    </View>
-  );
+  return new Date(); // read at every render: a stored time would be hours old when you come back to the app
 }
 
 // A panel that slides up from the bottom. Drag its handle down, tap outside or press back to close it.
 // `children` gets `close`, which slides the panel away before `onClose` removes it.
-type SheetProps = { title: string; onClose: () => void; onOpen?: () => void; children: (close: () => void) => ReactNode };
+type SheetProps = { title: string; onClose: () => void; onOpen?: () => void; left?: ReactNode; right?: ReactNode; children: (close: () => void) => ReactNode };
 // onOpen runs once the sheet has slid in: focusing a field while it is still off screen makes the web scroll it out of place.
-export function Sheet({ title, onClose, onOpen, children }: SheetProps) {
+export function Sheet({ title, onClose, onOpen, left, right, children }: SheetProps) {
   const insets = useSafeAreaInsets();
-  const a = useRef(new Animated.Value(0)).current, drag = useRef(new Animated.Value(0)).current;
+  const a = useRef(new Animated.Value(motion.calm ? 1 : 0)).current, drag = useRef(new Animated.Value(0)).current;
   const done = useRef(onClose), opened = useRef(onOpen);
   done.current = onClose;
   opened.current = onOpen;
@@ -283,17 +267,20 @@ export function Sheet({ title, onClose, onOpen, children }: SheetProps) {
   const close = useRef(() => {
     if (closing.current) return;
     closing.current = true;
-    Animated.timing(a, { toValue: 0, duration: motion.calm ? 0 : 220, easing: Easing.in(Easing.cubic), useNativeDriver: NATIVE }).start(() => done.current());
+    Animated.timing(a, { toValue: 0, duration: motion.calm ? 0 : 200, easing: Easing.in(Easing.cubic), useNativeDriver: NATIVE }).start(() => done.current());
   }).current;
   useEffect(() => {
-    Animated.spring(a, { toValue: 1, damping: 24, stiffness: 260, useNativeDriver: NATIVE }).start(({ finished }) => finished && opened.current?.());
+    // It has arrived once it is a pixel away; the last thousandth would keep the keyboard waiting.
+    Animated.spring(a, { toValue: 1, damping: 34, stiffness: 280, restDisplacementThreshold: 0.002, restSpeedThreshold: 0.05, useNativeDriver: NATIVE })
+      .start(({ finished }) => finished && opened.current?.());
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       close();
       return true;
     });
     return () => back.remove();
   }, [a, close]);
-  const settle = () => Animated.spring(drag, { toValue: 0, damping: 20, stiffness: 300, useNativeDriver: NATIVE }).start();
+  // Both springs stop dead: a bounce would lift the sheet off the bottom of the screen.
+  const settle = () => Animated.spring(drag, { toValue: 0, damping: 35, stiffness: 300, useNativeDriver: NATIVE }).start();
   const pan = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, g) => g.dy > 4 && Math.abs(g.dy) > Math.abs(g.dx),
@@ -308,7 +295,7 @@ export function Sheet({ title, onClose, onOpen, children }: SheetProps) {
       <Animated.View style={[s.backdrop, { opacity: a }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel="Close" />
       </Animated.View>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.sheetWrap} pointerEvents="box-none">
+      <KeyboardAvoidingView behavior="padding" style={s.sheetWrap} pointerEvents="box-none">
         <Animated.View
           style={[s.sheet, { paddingBottom: insets.bottom + 16, transform: [{ translateY: slide }] }]}
           accessibilityViewIsModal
@@ -319,10 +306,10 @@ export function Sheet({ title, onClose, onOpen, children }: SheetProps) {
           <View {...pan.panHandlers} style={s.grab}>
             <View style={s.handle} />
             <View style={s.sheetHead}>
-              <Text style={s.sheetTitle} accessibilityRole="header">{title}</Text>
-              <Press onPress={close} style={s.iconButton} scale={0.9} accessibilityRole="button" accessibilityLabel="Close">
-                <Icon name="close" size={20} color={C.ink2} />
-              </Press>
+              {left}
+              <Text style={s.sheetTitle} accessibilityRole="header" numberOfLines={2}>{title}</Text>
+              {right}
+              <RoundButton icon="close" label="Close" onPress={close} />
             </View>
           </View>
           <ScrollView style={s.sheetScroll} contentContainerStyle={s.sheetBody} keyboardShouldPersistTaps="handled" bounces={false}>
@@ -334,215 +321,159 @@ export function Sheet({ title, onClose, onOpen, children }: SheetProps) {
   );
 }
 
-export function Toast({ note, top }: { note: Note; top: number }) {
+export type Note = { id: number; title: string; text?: string; tone?: string; undo?: () => void };
+export function Toast({ note, top, onClose }: { note: Note; top: number; onClose: () => void }) {
   const a = useRef(new Animated.Value(motion.calm ? 1 : 0)).current;
   useEffect(() => {
-    Animated.spring(a, { toValue: 1, friction: 7, tension: 90, useNativeDriver: NATIVE }).start();
-    AccessibilityInfo.announceForAccessibility?.([note.kicker, note.big, note.small].filter(Boolean).join(', '));
-  }, [a, note]);
-  const tone = note.tone ?? C.led;
-  const pop = {
-    opacity: a,
-    transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [-18, 0] }) }, { scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }],
-  };
+    Animated.spring(a, { toValue: 1, friction: 8, tension: 110, useNativeDriver: NATIVE }).start();
+    AccessibilityInfo.announceForAccessibility?.([note.title, note.text].filter(Boolean).join('. '));
+    const t = setTimeout(onClose, note.undo ? 6000 : 2800);
+    return () => clearTimeout(t);
+  }, [a, note, onClose]);
   return (
-    <View style={[s.toastWrap, { top }]} pointerEvents="none">
-      <Animated.View style={[s.toast, { borderColor: alpha(tone, 0.45), boxShadow: `0 12px 32px rgba(0,0,0,0.5), 0 0 24px ${alpha(tone, 0.18)}` }, pop]}>
-        <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
-        {note.kicker && <Text style={[s.toastKicker, { color: tone }]}>{note.kicker}</Text>}
-        <Text style={s.toastBig}>{note.big}</Text>
-        {note.small && <Text style={s.toastSmall}>{note.small}</Text>}
+    <View style={[s.toastWrap, { top }]} pointerEvents="box-none">
+      <Animated.View style={[s.toast, { transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) }] }]} aria-live="polite">
+        <View style={[s.toastLed, { backgroundColor: note.tone ?? C.led, boxShadow: `0 0 10px ${note.tone ?? C.led}` }]} />
+        <View style={s.grow}>
+          <Text style={s.toastTitle}>{note.title}</Text>
+          {note.text && <Text style={ts.small}>{note.text}</Text>}
+        </View>
+        {note.undo && (
+          <Press
+            onPress={() => {
+              note.undo!();
+              onClose();
+            }}
+            style={s.undo}
+            accessibilityRole="button"
+            accessibilityLabel={`Undo: ${note.title}`}
+          >
+            <Text style={s.undoText}>Undo</Text>
+          </Press>
+        )}
       </Animated.View>
     </View>
   );
 }
 
-const SPARKS = Array.from({ length: 18 }, (_, i) => (i / 18) * 2 * Math.PI);
-// The big moments (level up, rank up, a boss defeated, a knockout) take the whole screen for a moment.
-export function Splash({ note, onClose }: { note: Note; onClose: () => void }) {
-  const a = useRef(new Animated.Value(motion.calm ? 1 : 0)).current;
-  const burst = useRef(new Animated.Value(0)).current;
+// The words under a big moment on the board: what happened, what it brings in big LED numbers, and the rest. Tap to go on.
+export type Gain = { n: number; of: string; tone: string };
+type CardProps = { title: string; lines: string[]; gains?: Gain[]; tone: string; top: number; onClose: () => void };
+export function Card({ title, lines, gains = [], tone, top, onClose }: CardProps) {
+  const insets = useSafeAreaInsets(), signed = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n).toLocaleString('en-GB')}`;
+  const said = [`${title}.`, ...gains.map(g => `${signed(g.n)} ${g.of}.`), ...lines].join(' ');
   useEffect(() => {
-    Animated.spring(a, { toValue: 1, friction: 6, tension: 60, useNativeDriver: NATIVE }).start();
-    if (!motion.calm) Animated.timing(burst, { toValue: 1, duration: 1100, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }).start();
-    AccessibilityInfo.announceForAccessibility?.([note.kicker, note.big, note.small].filter(Boolean).join(', '));
-    const t = setTimeout(onClose, 3000);
-    return () => clearTimeout(t);
-  }, [a, burst, note, onClose]);
-  const tone = note.tone ?? C.led;
-  const pop = { opacity: a, transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] };
+    AccessibilityInfo.announceForAccessibility?.(said);
+  }, [said]);
   return (
-    <Pressable style={s.center} onPress={onClose} accessibilityRole="button" accessibilityLabel={`${note.kicker}, ${note.big}. Close`}>
-      <BlurView intensity={24} tint="dark" style={StyleSheet.absoluteFill} />
-      <View style={s.dimmer} />
-      <Animated.View style={[s.popup, { borderColor: alpha(tone, 0.5), boxShadow: `0 0 70px ${alpha(tone, 0.25)}` }, pop]}>
-        <View style={s.burst} pointerEvents="none">
-          {SPARKS.map((t, i) => (
-            <Animated.View
-              key={i}
-              style={[
-                s.spark,
-                {
-                  backgroundColor: tone,
-                  boxShadow: `0 0 8px ${tone}`,
-                  opacity: burst.interpolate({ inputRange: [0, 0.1, 1], outputRange: [0, 1, 0] }),
-                  transform: [
-                    { translateX: burst.interpolate({ inputRange: [0, 1], outputRange: [0, Math.cos(t) * (130 + (i % 3) * 25)] }) },
-                    { translateY: burst.interpolate({ inputRange: [0, 1], outputRange: [0, Math.sin(t) * (100 + (i % 2) * 30)] }) },
-                  ],
-                },
-              ]}
-            />
-          ))}
-        </View>
-        <Text style={[s.popupKicker, { color: tone }]}>{note.kicker}</Text>
-        <Text style={[s.splashBig, { color: tone, textShadowColor: alpha(tone, 0.8) }]}>{note.big}</Text>
-        {note.small && <Text style={s.splashSmall}>{note.small}</Text>}
-        <Text style={s.hint}>Tap to continue</Text>
-      </Animated.View>
-    </Pressable>
-  );
-}
-
-// What happened over last week, or while the app was closed for two days or more. It stays until tapped.
-export function Report({ r, hp, onClose }: { r: Recap; hp: number; onClose: () => void }) {
-  const a = useRef(new Animated.Value(motion.calm ? 1 : 0)).current;
-  const [y, m, d] = r.from.split('-').map(Number);
-  const day = (n: number, o: Intl.DateTimeFormatOptions) => new Date(y, m - 1, d + n).toLocaleDateString('en-GB', o);
-  const kicker = r.away ? 'While you were away' : 'Week report';
-  const title = r.away ? `Since ${day(0, { weekday: 'short', day: 'numeric', month: 'short' })}` : `${day(0, { day: 'numeric', month: 'short' })} – ${day(6, { day: 'numeric', month: 'short' })}`;
-  const sign = (n: number) => (n < 0 ? `${n}` : `+${n}`);
-  type Row = [label: string, value: string, tone: string];
-  const rows = ([
-    ['Quests cleared', `${r.quests} of ${r.due}`, r.quests ? C.led : C.ink2],
-    r.xp !== 0 && ['XP', sign(r.xp), r.xp > 0 ? C.led : C.hp],
-    r.gold > 0 && ['Gold', `+${r.gold} G`, C.gold],
-    r.damage > 0 && ['Damage', `-${r.damage} HP`, C.hp],
-    r.knockouts > 0 && ['Knockouts', `${r.knockouts} · -${r.knockouts * KO_XP} XP`, C.hp],
-    r.tokens > 0 && ['Rest tokens used', `${r.tokens}`, C.ink2],
-    r.boss && ['Boss', `${r.boss.name} ${r.boss.won ? 'defeated' : 'escaped'}`, r.boss.won ? C.led : C.hp],
-    ['HP now', `${hp} / ${MAX_HP}`, C.hp],
-  ] as (Row | false | null)[]).filter((row): row is Row => !!row);
-  useEffect(() => {
-    Animated.spring(a, { toValue: 1, friction: 7, tension: 70, useNativeDriver: NATIVE }).start();
-    AccessibilityInfo.announceForAccessibility?.(`${kicker}, ${title}`);
-  }, [a, kicker, title]);
-  const pop = { opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }] };
-  return (
-    <Pressable style={s.center} onPress={onClose} accessibilityRole="button" accessibilityLabel={`${kicker}. Close`}>
-      <BlurView intensity={24} tint="dark" style={StyleSheet.absoluteFill} />
-      <View style={s.dimmer} />
-      <Animated.View style={[s.popup, s.report, pop]}>
-        <Text style={[s.popupKicker, { color: C.led, textAlign: 'center' }]}>{kicker}</Text>
-        <Text style={s.reportTitle}>{title}</Text>
-        <View style={s.reportRows}>
-          {rows.map(([label, value, tone]) => <Term key={label} label={label} value={value} tone={tone} />)}
-        </View>
-        <Text style={[s.hint, { textAlign: 'center' }]}>Tap to continue</Text>
-      </Animated.View>
+    <Pressable
+      style={[s.card, { top, paddingBottom: insets.bottom + 28 }]}
+      onPress={onClose}
+      accessibilityViewIsModal
+      accessibilityRole="button"
+      accessibilityLabel={`${said} Continue`}
+    >
+      <View style={s.cardBody}>
+        <Text style={[s.cardTitle, { color: tone }]}>{title}</Text>
+        {gains.length > 0 && (
+          <View style={s.gains}>
+            {gains.map(g => (
+              <View key={g.of} style={s.gain}>
+                <Text style={[s.gainNumber, { color: g.tone }]}>{signed(g.n)}</Text>
+                <Text style={s.cardLine}>{g.of}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+        {lines.map(l => <Text key={l} style={s.cardLine}>{l}</Text>)}
+      </View>
+      <Text style={s.cardGo}>Tap to continue</Text>
     </Pressable>
   );
 }
 
 const fill = { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } as const;
+export const WIDE = 560; // the widest the app gets on a tablet or a desktop
 // Text styles the screens share. They never use the LED colour, so they don't change with it.
 export const ts = StyleSheet.create({
-  kicker: { fontFamily: F.semi, fontSize: 12, letterSpacing: 1.4, textTransform: 'uppercase', color: C.ink3, marginBottom: 2 },
-  body: { fontFamily: F.body, fontSize: 15, lineHeight: 21, color: C.ink2 },
-  small: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: C.ink3 },
-  label: { fontFamily: F.semi, fontSize: 13, letterSpacing: 0.3, color: C.ink2, marginBottom: -4 },
-  name: { fontFamily: F.semi, fontSize: 16, color: C.ink },
-  input: { height: 52, borderRadius: 14, borderWidth: 1, borderColor: C.line2, backgroundColor: C.bg, color: C.ink, paddingHorizontal: 14, fontSize: 17, fontFamily: F.medium },
-  hint: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: C.ink3, textAlign: 'center', paddingHorizontal: 12 },
+  title: { fontFamily: F.title, fontSize: 32, lineHeight: 37, letterSpacing: -0.6, color: C.ink },
+  body: { fontFamily: F.body, fontSize: 15.5, lineHeight: 22, color: C.ink2 },
+  small: { fontFamily: F.body, fontSize: 13.5, lineHeight: 18, color: C.ink2 },
+  label: { fontFamily: F.semi, fontSize: 15, color: C.ink },
+  name: { fontFamily: F.semi, fontSize: 16.5, lineHeight: 21, color: C.ink },
+  number: { fontFamily: F.dot, fontSize: 26, lineHeight: 30, color: C.ink },
+  input: {
+    height: 54, borderRadius: 16, borderWidth: 1, borderColor: C.line2, backgroundColor: C.bg, color: C.ink, paddingHorizontal: 16, fontSize: 17, fontFamily: F.medium,
+  },
 });
 
 const makeStyles = () => StyleSheet.create({
   grow: { flex: 1 },
   dim: { opacity: 0.4 },
-  screen: { paddingHorizontal: 16, gap: 14, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginBottom: 2 },
-  title: { fontFamily: F.title, fontSize: 34, lineHeight: 40, letterSpacing: -0.6, color: C.ink },
+  screen: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 36, width: '100%', maxWidth: WIDE, alignSelf: 'center' },
+  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginTop: 34, marginBottom: 10 },
+  headText: { fontFamily: F.bold, fontSize: 20, lineHeight: 26, color: C.ink },
 
-  card: {
-    backgroundColor: C.card, borderRadius: 24, borderWidth: 1, borderColor: C.line, padding: 16, gap: 14,
-    backgroundImage: 'linear-gradient(180deg, rgba(255,255,255,0.035) 0%, rgba(255,255,255,0) 60%)',
-  },
-  cardLit: { borderColor: glow(0.5), boxShadow: `0 0 0 1px ${glow(0.12)}, 0 10px 36px ${glow(0.14)}` },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 22 },
-  pip: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.led, boxShadow: `0 0 8px ${glow(0.9)}` },
-  eyebrow: { flex: 1, fontFamily: F.bold, fontSize: 12, letterSpacing: 1.4, textTransform: 'uppercase', color: C.ink2 },
-  headRight: { fontFamily: F.medium, fontSize: 13, color: C.ink2 },
-  term: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
-  termLabel: { fontFamily: F.medium, fontSize: 14, color: C.ink3 },
-  termValue: { fontFamily: F.semi, fontSize: 14, flexShrink: 1, textAlign: 'right' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 76, borderBottomWidth: 1, borderColor: C.line },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 75, paddingVertical: 10 },
+  rowArt: { width: 44, alignItems: 'center' },
+  price: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 46, minWidth: 92, paddingHorizontal: 14, borderRadius: 23, backgroundColor: C.raised },
+  priceText: { fontFamily: F.dot, fontSize: 21, lineHeight: 25, color: C.gold },
 
-  button: { height: 52, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 20 },
-  buttonPrimary: { backgroundColor: C.led, boxShadow: `0 8px 24px ${glow(0.28)}` },
-  buttonGhost: { backgroundColor: C.raised, borderWidth: 1, borderColor: C.line2 },
-  buttonDanger: { borderColor: alpha(C.hp, 0.35), backgroundColor: alpha(C.hp, 0.08) },
+  button: { height: 54, borderRadius: 27, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 22 },
+  buttonPrimary: { backgroundColor: C.led },
+  buttonGhost: { borderWidth: 1, borderColor: C.line2 },
   buttonText: { fontFamily: F.bold, fontSize: 16 },
-  iconButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.raised, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
+  round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.raised },
   chip: {
-    height: 40, minWidth: 40, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: C.line2, backgroundColor: C.raised,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    height: 44, minWidth: 44, paddingHorizontal: 15, borderRadius: 22, borderWidth: 1, borderColor: C.line2, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'center', gap: 7,
   },
-  chipText: { fontFamily: F.semi, fontSize: 14, color: C.ink2 },
-  days: { flexDirection: 'row', gap: 6 },
+  chipText: { fontFamily: F.semi, fontSize: 14.5, color: C.ink },
+  field: { gap: 10 },
+  fieldHint: { marginTop: -6 },
+  days: { flexDirection: 'row', gap: 5 },
   day: { flex: 1, minWidth: 0, paddingHorizontal: 0 },
-  tag: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  tagText: { fontFamily: F.bold, fontSize: 11, letterSpacing: 0.6 },
-  coin: { backgroundColor: C.gold, borderColor: '#b8901f', boxShadow: `0 0 8px ${alpha(C.gold, 0.5)}` },
 
-  light: { position: 'absolute', borderRadius: 99 },
-  track: { borderRadius: 99, backgroundColor: C.off, overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 99 },
-  cells: { ...fill, flexDirection: 'row' },
-  cell: { flex: 1, borderRightWidth: 3, borderColor: C.card },
-  cellLast: { borderRightWidth: 0 },
-  pxRow: { flexDirection: 'row' },
+  lamp: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
+  lampFace: {
+    width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: C.raised,
+    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -3px 5px rgba(0,0,0,0.5)',
+  },
+  lampOn: { backgroundColor: C.led, boxShadow: `inset 0 2px 3px rgba(255,255,255,0.55), inset 0 -4px 6px ${alpha(C.ledDeep, 0.9)}, 0 0 20px ${glow(0.55)}` },
+  lampText: { fontFamily: F.dot, fontSize: 17, lineHeight: 21, color: C.led },
   float: { position: 'absolute' },
-  floatText: { fontFamily: F.dot, fontSize: 20, textShadowRadius: 8, textShadowOffset: { width: 0, height: 0 } },
-  timer: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 30, paddingHorizontal: 10, borderRadius: 99, backgroundColor: C.raised, borderWidth: 1, borderColor: C.line },
-  timerText: { fontFamily: F.semi, fontSize: 13, color: C.ink2, fontVariant: ['tabular-nums'] },
+  floatText: { fontFamily: F.dot, fontSize: 19, color: C.led },
 
   overlay: { ...fill, zIndex: 20 },
-  backdrop: { ...fill, backgroundColor: 'rgba(0,0,0,0.62)' },
+  backdrop: { ...fill, backgroundColor: 'rgba(0,0,0,0.66)' },
   sheetWrap: { flex: 1, justifyContent: 'flex-end' },
-  sheet: {
-    width: '100%', maxWidth: 560, maxHeight: '92%', alignSelf: 'center', backgroundColor: C.card, borderTopLeftRadius: 30, borderTopRightRadius: 30,
-    borderWidth: 1, borderBottomWidth: 0, borderColor: C.line2, boxShadow: '0 -16px 48px rgba(0,0,0,0.55)',
-  },
+  sheet: { width: '100%', maxWidth: WIDE, maxHeight: '92%', alignSelf: 'center', backgroundColor: C.sheet, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   grab: { paddingTop: 10, paddingHorizontal: 20 },
-  handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: C.line2, marginBottom: 10 },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 10 },
-  sheetTitle: { fontFamily: F.title, fontSize: 24, color: C.ink },
+  handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: C.line2, marginBottom: 12 },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingBottom: 12 },
+  sheetTitle: { flex: 1, fontFamily: F.title, fontSize: 24, lineHeight: 28, letterSpacing: -0.3, color: C.ink },
   sheetScroll: { flexGrow: 0, flexShrink: 1 },
-  sheetBody: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 6, gap: 14 },
+  sheetBody: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 8 },
 
-  toastWrap: { position: 'absolute', left: 16, right: 16, alignItems: 'center', zIndex: 15 },
+  toastWrap: { position: 'absolute', left: 12, right: 12, alignItems: 'center', zIndex: 25 },
   toast: {
-    minWidth: 210, maxWidth: 420, borderRadius: 22, borderWidth: 1, paddingHorizontal: 22, paddingVertical: 12, alignItems: 'center', gap: 2,
-    overflow: 'hidden', backgroundColor: 'rgba(14,17,21,0.78)',
+    width: '100%', maxWidth: WIDE - 24, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderRadius: 18, paddingLeft: 18, paddingRight: 8,
+    paddingVertical: 10, backgroundColor: '#24211d', boxShadow: '0 14px 34px rgba(0,0,0,0.7)',
   },
-  toastKicker: { fontFamily: F.bold, fontSize: 11, letterSpacing: 1.6, textTransform: 'uppercase' },
-  toastBig: { fontFamily: F.head, fontSize: 19, color: C.ink, textAlign: 'center' },
-  toastSmall: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: C.ink2, textAlign: 'center' },
+  toastLed: { width: 9, height: 9, borderRadius: 5 },
+  toastTitle: { fontFamily: F.semi, fontSize: 15.5, lineHeight: 20, color: C.ink },
+  undo: { height: 44, paddingHorizontal: 16, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  undoText: { fontFamily: F.bold, fontSize: 15, color: C.led },
 
-  center: { ...fill, alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 30 },
-  dimmer: { ...fill, backgroundColor: 'rgba(3,4,6,0.6)' },
-  popup: {
-    width: '100%', maxWidth: 380, borderRadius: 30, borderWidth: 1, backgroundColor: C.card, paddingVertical: 30, paddingHorizontal: 24,
-    alignItems: 'center', gap: 10,
-  },
-  popupKicker: { fontFamily: F.bold, fontSize: 13, letterSpacing: 2.6, textTransform: 'uppercase' },
-  splashBig: { fontFamily: F.dot, fontSize: 50, lineHeight: 58, textAlign: 'center', textShadowRadius: 20, textShadowOffset: { width: 0, height: 0 } },
-  splashSmall: { fontFamily: F.body, fontSize: 15, lineHeight: 21, color: C.ink2, textAlign: 'center' },
-  hint: { fontFamily: F.medium, fontSize: 12, color: C.ink3, marginTop: 6 },
-  burst: { position: 'absolute', top: '50%', left: '50%', width: 0, height: 0 },
-  spark: { position: 'absolute', width: 6, height: 6, borderRadius: 3, left: -3, top: -3 },
-  report: { alignItems: 'stretch', borderColor: glow(0.4), gap: 12 },
-  reportTitle: { fontFamily: F.title, fontSize: 24, color: C.ink, textAlign: 'center' },
-  reportRows: { gap: 10, paddingVertical: 14, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.line },
+  card: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 30, backgroundColor: C.bg, alignItems: 'center', paddingHorizontal: 28 },
+  cardBody: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  gains: { flexDirection: 'row', gap: 36, marginBottom: 14 },
+  gain: { alignItems: 'center' },
+  gainNumber: { fontFamily: F.dot, fontSize: 54, lineHeight: 60, letterSpacing: -2 },
+  cardTitle: { fontFamily: F.title, fontSize: 40, lineHeight: 46, letterSpacing: -0.8, textAlign: 'center', marginBottom: 8 },
+  cardLine: { fontFamily: F.medium, fontSize: 17, lineHeight: 25, color: C.ink, textAlign: 'center', maxWidth: 420 },
+  cardGo: { fontFamily: F.medium, fontSize: 14, color: C.ink3 },
 });
 let s = makeStyles();
 onPaint(() => (s = makeStyles()));

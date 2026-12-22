@@ -1,0 +1,54 @@
+// What a habit is about, guessed from its name, and some habits to start with.
+import type { IconArt } from './art';
+import type { Stat } from './habits';
+
+// The first match wins, so the more telling words come first.
+const GUESSES: [words: RegExp, icon: IconArt, stat: Stat][] = [
+  [/\b(read|books?\b|pages?\b|novel)/i, 'book', 'INT'],
+  [/\b(language|duolingo|japanese|dutch|english|french|spanish|german|kanji|vocab)/i, 'chat', 'INT'],
+  [/\b(code|coding|programming|java|python|react|leetcode|project)/i, 'code', 'INT'],
+  [/\b(guitar|piano|music|sing\b|violin|drums?)/i, 'music', 'INT'],
+  [/\b(draw|paint|sketch|design)/i, 'brush', 'INT'],
+  [/\b(football|soccer|basket|tennis|volley|sport|swim|danc)/i, 'ball', 'AGI'],
+  [/\b(bike|cycl|spinning)/i, 'bike', 'AGI'],
+  [/\b(meditat|breath|yoga|pray|mindful|calm)/i, 'calm', 'WIS'],
+  [/\b(stud(y|ies)|learn|homework|exams?\b|class|course|lecture|school)/i, 'bulb', 'INT'],
+  [/\b(phone|screen|scroll|social|instagram|tiktok)/i, 'phone', 'WIS'],
+  [/\b(journal|diary|writ|gratitude|reflect)/i, 'pen', 'WIS'],
+  [/\b(call|friends?|mom|mum|dad|famil|talk)/i, 'chat', 'WIS'],
+  [/\b(sav(e|ing)|budget|money|spend|invest)/i, 'coin', 'WIS'],
+  [/\b(clean|tidy|dishes|laundry|room|home\b|plants?)/i, 'home', 'WIS'],
+  [/\b(gym|lift|weights?|push.?ups?|pull.?ups?|squats?|work ?outs?|training|strength|planks?|muscle)/i, 'dumbbell', 'STR'],
+  [/\b(runs?\b|running|walk|steps?\b|jog|hik|stairs)/i, 'shoe', 'AGI'],
+  [/\b(water|drink|hydrat|glass)/i, 'drop', 'VIT'],
+  [/\b(sleep|bed|nap\b|night)/i, 'moon', 'VIT'],
+  [/\b(wake|morning|early|sun\b|sunlight)/i, 'sun', 'VIT'],
+  [/\b(teeth|tooth|floss|brush)/i, 'tooth', 'VIT'],
+  [/\b(vitamin|pills?\b|medic|supplement|creatine)/i, 'pill', 'VIT'],
+  [/\b(eat|fruit|veg|cook|breakfast|lunch|dinner|sugar|protein|meal|food)/i, 'apple', 'VIT'],
+  [/\b(stretch|health|heart|skin)/i, 'heart', 'VIT'],
+];
+export const guess = (name: string): { icon: IconArt; stat: Stat } => {
+  const hit = GUESSES.find(([words]) => words.test(name));
+  return hit ? { icon: hit[1], stat: hit[2] } : { icon: 'star', stat: 'STR' };
+};
+
+// The icons to choose from for a habit; the rest of the set belongs to the app itself.
+export const PICKS: IconArt[] = [
+  'star', 'dumbbell', 'shoe', 'ball', 'bike', 'heart', 'drop', 'apple', 'moon', 'sun', 'tooth', 'pill', 'book', 'bulb', 'code', 'chat', 'pen', 'music',
+  'brush', 'calm', 'phone', 'home', 'coin', 'flame',
+];
+
+export type Preset = { name: string; days?: number[]; goal?: number; unit?: string };
+export const PRESETS: Preset[] = [
+  { name: 'Drink water', goal: 8, unit: 'glasses' },
+  { name: 'Work out', days: [0, 2, 4] },
+  { name: 'Read 10 pages' },
+  { name: 'Go for a walk' },
+  { name: 'Sleep before midnight' },
+  { name: 'Meditate 10 minutes' },
+  { name: 'Study for an hour', days: [0, 1, 2, 3, 4] },
+  { name: 'Learn a language' },
+  { name: 'No phone in bed' },
+  { name: 'Tidy up' },
+];

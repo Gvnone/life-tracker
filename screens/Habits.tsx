@@ -1,192 +1,95 @@
-import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native';
-import { bestStreak, currentStreak, type Habit, isDue, type Stat, STATS, weeks } from '../habits';
-import { C, F, onPaint, STAT_HINT, STAT_INK } from '../theme';
-import { Button, Card, Chip, Days, Icon, Press, Screen, Sheet, Tag, Title, ts } from '../ui';
+import { StyleSheet, Text, View } from 'react-native';
+import { LedIcon } from '../board';
+import { addDays, type Game, type Habit, history, isPaused, rate, type Tally, weekday } from '../habits';
+import { guess } from '../presets';
+import { C, F, onPaint, STAT_INK } from '../theme';
+import { Button, dateText, DAY_NAMES, Head, Row, Screen, Stack, ts } from '../ui';
 
-const WEEKS = 12;
-const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
-const STAT_KEYS = Object.keys(STATS) as Stat[];
-// One tap fills in the name and the stat it trains.
-const IDEAS: [string, Stat][] = [
-  ['Workout', 'STR'], ['Walk 8,000 steps', 'AGI'], ['Sleep by 23:00', 'VIT'], ['Read 10 pages', 'INT'], ['Dutch practice', 'INT'], ['Meditate 5 min', 'WIS'],
-];
+export const schedule = (h: Pick<Habit, 'days'>) =>
+  !h.days || h.days.length === 7 ? 'Every day'
+  : h.days.join() === '0,1,2,3,4' ? 'Weekdays'
+  : h.days.join() === '5,6' ? 'Weekends'
+  : h.days.map(d => DAY_NAMES[d].slice(0, 3)).join(' ');
 
-type Props = {
-  habits: Habit[]; today: string; rest: Set<string>; onTick: (id: string, day: string) => void; onAdd: () => void; onEdit: (id: string) => void;
-};
+type Props = { game: Game; habits: Habit[]; today: string; probe: Tally | null; onOpen: (id: string) => void; onAdd: () => void };
 
-// Every habit's last 12 weeks as a grid of dots; tap one to fix that day.
-export function Habits({ habits, today, rest, onTick, onAdd, onEdit }: Props) {
+// How it is going: your days on the board, the last month, the days of the week, and every habit.
+export function Habits({ game, habits, today, probe, onOpen, onAdd }: Props) {
+  const ended = history(habits, addDays(today, -84), 84), month = rate(ended.slice(-30)), before = rate(ended.slice(-60, -30));
+  const week = DAY_NAMES.map((name, i) => ({ name, share: rate(ended.filter(d => weekday(d.day) === i)) }));
+  const known = week.filter((d): d is { name: string; share: number } => d.share !== null).sort((a, b) => b.share - a.share);
+  const best = known[0], worst = known[known.length - 1];
+  const list = (paused: boolean) => habits.filter(h => isPaused(h, today) === paused).map(h => <Line key={h.id} habit={h} game={game} today={today} onOpen={() => onOpen(h.id)} />);
+  const running = list(false), paused = list(true);
   return (
     <Screen>
-      <Title kicker={`Last ${WEEKS} weeks`} title="Habits" />
-      {habits.length === 0 && (
-        <Card>
-          <Text style={ts.body}>No habits yet. Add one and its last {WEEKS} weeks show up here as a grid of dots.</Text>
-        </Card>
+      <Text style={[ts.body, s.center]}>
+        {probe ? `${dateText(probe.day)}: ${probe.due ? `${probe.done} of ${probe.due} done` : 'nothing due'}` : 'A light for every day. Touch one to look back.'}
+      </Text>
+
+      {month !== null && (
+        <View style={s.month}>
+          <Text style={s.big}>{month}%</Text>
+          <Text style={[ts.body, s.grow]}>
+            of what was due in the last 30 days got done.
+            {before !== null && before !== month && ` That’s ${month > before ? 'up' : 'down'} from ${before}% in the 30 days before.`}
+          </Text>
+        </View>
       )}
-      {habits.map(h => (
-        <Record key={h.id} habit={h} today={today} rest={rest} onTick={day => onTick(h.id, day)} onEdit={() => onEdit(h.id)} />
-      ))}
-      <Button kind="ghost" icon="add" label="New habit" onPress={onAdd} />
-      {habits.length > 0 && (
-        <Text style={ts.hint}>Tap a dot to fix a past day. The pencil renames a habit, changes its stat or days, moves or deletes it.</Text>
+
+      {known.length > 3 && (
+        <>
+          <Head title="Your week" />
+          <View style={s.week}>
+            {week.map(d => (
+              <View key={d.name} style={s.weekday} accessible accessibilityLabel={`${d.name}: ${d.share === null ? 'nothing due' : `${d.share}%`}`}>
+                <Stack due={d.share === null ? 0 : 10} done={Math.round((d.share ?? 0) / 10)} height={100} />
+                <Text style={ts.small}>{d.name.slice(0, 3)}</Text>
+              </View>
+            ))}
+          </View>
+          <Text style={ts.body}>
+            {best.share === worst.share ? `Every day of the week is at ${best.share}%.` : `${best.name}s go best (${best.share}%), ${worst.name}s are the hardest (${worst.share}%).`}
+          </Text>
+        </>
+      )}
+
+      <Head title="Habits" />
+      {running}
+      <Button kind="ghost" icon="add" label="New habit" onPress={onAdd} style={s.add} />
+      {paused.length > 0 && (
+        <>
+          <Head title="Paused" />
+          {paused}
+        </>
       )}
     </Screen>
   );
 }
 
-type RecordProps = { habit: Habit; today: string; rest: Set<string>; onTick: (day: string) => void; onEdit: () => void };
-function Record({ habit, today, rest, onTick, onEdit }: RecordProps) {
-  const done = new Set(habit.done);
-  const streak = currentStreak(habit.done, today, habit.days, rest);
+// A habit with how often it got done in the last 30 days.
+function Line({ habit: h, game, today, onOpen }: { habit: Habit; game: Game; today: string; onOpen: () => void }) {
+  const month = rate(history([h], addDays(today, -30), 30)), { streak } = game.of[h.id];
   return (
-    <Card>
-      <View style={s.top}>
-        <View style={s.grow}>
-          <Text style={[ts.name, s.name]} numberOfLines={1}>{habit.name}</Text>
-          <View style={s.meta}>
-            <Tag stat={habit.stat} />
-            <Text style={s.metaText}>
-              {streak ? `${streak}-day streak` : 'No streak'} · best {bestStreak(habit.done, habit.days, rest)}
-            </Text>
-          </View>
-        </View>
-        <Press onPress={onEdit} style={s.edit} scale={0.9} accessibilityRole="button" accessibilityLabel={`Edit ${habit.name}`}>
-          <Icon name="create-outline" size={19} color={C.ink2} />
-        </Press>
-      </View>
-      <View style={s.grid}>
-        {weeks(today, WEEKS).map(week => (
-          <View key={week[0]} style={s.col}>
-            {week.map(day => {
-              if (day > today) return <View key={day} style={s.dot} />;
-              const off = !isDue(habit, day), token = rest.has(day), on = done.has(day);
-              return (
-                <Pressable
-                  key={day}
-                  onPress={() => onTick(day)}
-                  style={[s.dot, s.dotOff, on ? s.dotOn : (off || token) && s.dotRest, day === today && s.today]}
-                  accessibilityRole="checkbox"
-                  aria-checked={on}
-                  accessibilityLabel={`${habit.name}, ${day}${off ? ', day off' : token ? ', rest token' : ''}`}
-                />
-              );
-            })}
-          </View>
-        ))}
-      </View>
-      <View style={s.legend}>
-        <Text style={s.legendText}>{WEEKS} weeks ago</Text>
-        <Text style={s.legendText}>This week</Text>
-      </View>
-    </Card>
-  );
-}
-
-type SheetProps = {
-  habit?: Habit; first?: boolean; last?: boolean; onSave: (name: string, stat: Stat, days: number[]) => void; onMove?: (by: number) => void;
-  onRemove?: (then: () => void) => void; onClose: () => void;
-};
-// Adds a habit, or edits one: its name, the stat it trains, its days, its place in the list. Nothing changes until Save.
-export function HabitSheet({ habit, first, last, onSave, onMove, onRemove, onClose }: SheetProps) {
-  const [editing] = useState(!!habit); // stays the same while a deleted habit's sheet slides away
-  const [name, setName] = useState(habit?.name ?? '');
-  const [stat, setStat] = useState<Stat>(habit?.stat ?? 'STR');
-  const [days, setDays] = useState(habit?.days ?? EVERY_DAY);
-  const input = useRef<TextInputInstance>(null);
-  const empty = !name.trim();
-  return (
-    <Sheet title={editing ? 'Edit habit' : 'New habit'} onClose={onClose} onOpen={editing ? undefined : () => input.current?.focus()}>
-      {close => {
-        const save = () => {
-          if (empty && !editing) return;
-          onSave(name.trim() || habit?.name || '', stat, days); // an emptied name keeps the old one
-          close();
-        };
-        return (
-          <>
-            <TextInput
-              ref={input}
-              style={ts.input}
-              value={name}
-              onChangeText={setName}
-              onSubmitEditing={save}
-              placeholder="e.g. Dutch practice"
-              placeholderTextColor={C.ink3}
-              maxLength={40}
-              returnKeyType="done"
-              accessibilityLabel="Habit name"
-            />
-            {!editing && (
-              <View style={s.ideas}>
-                {IDEAS.map(([idea, st]) => (
-                  <Chip
-                    key={idea}
-                    label={idea}
-                    on={false}
-                    role="button"
-                    onPress={() => {
-                      setName(idea);
-                      setStat(st);
-                    }}
-                    style={s.idea}
-                  />
-                ))}
-              </View>
-            )}
-            <Text style={ts.label}>Trains</Text>
-            <View style={s.stats} accessibilityRole="radiogroup">
-              {STAT_KEYS.map(k => (
-                <Chip key={k} label={k} on={k === stat} tone={STAT_INK[k]} a11y={STATS[k]} onPress={() => setStat(k)} style={s.stat} />
-              ))}
-            </View>
-            <Text style={ts.small}>{STATS[stat]}: {STAT_HINT[stat]}.</Text>
-            <Text style={ts.label}>Due on</Text>
-            <Days days={days} onChange={setDays} />
-            <Text style={ts.small}>
-              {editing
-                ? 'On a day off there is no quest and no damage, and the streak waits. Past weeks count with the new days too.'
-                : "It's due on the lit days. Tap a day to make it a day off."}
-            </Text>
-            {editing && (
-              <View style={s.moves}>
-                <Button kind="ghost" icon="arrow-up" label="Move up" disabled={first} onPress={() => onMove?.(-1)} style={s.grow} />
-                <Button kind="ghost" icon="arrow-down" label="Move down" disabled={last} onPress={() => onMove?.(1)} style={s.grow} />
-              </View>
-            )}
-            <Button label={editing ? 'Save' : 'Add habit'} icon={editing ? 'checkmark' : 'add'} disabled={empty && !editing} onPress={save} />
-            {editing && <Button kind="danger" icon="trash-outline" label="Delete habit" onPress={() => onRemove?.(close)} />}
-          </>
-        );
-      }}
-    </Sheet>
+    <Row
+      art={<LedIcon name={h.icon ?? guess(h.name).icon} color={STAT_INK[h.stat]} size={38} dim={isPaused(h, today) ? 0.35 : 1} unlit={false} />}
+      title={h.name}
+      text={`${schedule(h)}${streak > 1 ? `, ${streak}-day streak` : ''}`}
+      right={<Text style={ts.number}>{month === null ? '' : `${month}%`}</Text>}
+      onPress={onOpen}
+      label={`${h.name}. ${schedule(h)}. ${streak}-day streak. ${month === null ? '' : `${month}% in the last 30 days. `}Open`}
+    />
   );
 }
 
 const makeStyles = () => StyleSheet.create({
   grow: { flex: 1 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  name: { fontSize: 17 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 5 },
-  metaText: { fontFamily: F.medium, fontSize: 13, color: C.ink3 },
-  edit: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.raised, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
-  grid: { flexDirection: 'row', gap: 4 },
-  col: { flex: 1, gap: 4 },
-  dot: { aspectRatio: 1, borderRadius: 99 },
-  dotOff: { backgroundColor: C.off },
-  dotOn: { backgroundColor: C.led },
-  dotRest: { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line2 },
-  today: { borderWidth: 2, borderColor: C.led },
-  legend: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -4 },
-  legendText: { fontFamily: F.medium, fontSize: 11, color: C.ink3 },
-
-  ideas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  idea: { height: 34, paddingHorizontal: 12 },
-  stats: { flexDirection: 'row', gap: 6 },
-  stat: { flex: 1, minWidth: 0, paddingHorizontal: 0 },
-  moves: { flexDirection: 'row', gap: 10 },
+  center: { textAlign: 'center' },
+  month: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 22 },
+  big: { fontFamily: F.dot, fontSize: 60, lineHeight: 64, letterSpacing: -2, color: C.led },
+  week: { flexDirection: 'row', marginBottom: 14 },
+  weekday: { flex: 1, alignItems: 'center', gap: 8 },
+  add: { marginTop: 18 },
 });
 let s = makeStyles();
 onPaint(() => (s = makeStyles()));

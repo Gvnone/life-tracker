@@ -1,117 +1,59 @@
-import { Doto_900Black } from '@expo-google-fonts/doto';
-import { HubotSans_700Bold, HubotSans_800ExtraBold } from '@expo-google-fonts/hubot-sans';
-import { MonaSans_400Regular, MonaSans_500Medium, MonaSans_600SemiBold, MonaSans_700Bold } from '@expo-google-fonts/mona-sans';
+// Each style from its own file: the packages' main file would put all their styles in the app, 2 MB more.
+import { Doto_900Black } from '@expo-google-fonts/doto/900Black';
+import { MonaSans_400Regular } from '@expo-google-fonts/mona-sans/400Regular';
+import { MonaSans_500Medium } from '@expo-google-fonts/mona-sans/500Medium';
+import { MonaSans_600SemiBold } from '@expo-google-fonts/mona-sans/600SemiBold';
+import { MonaSans_700Bold } from '@expo-google-fonts/mona-sans/700Bold';
+import { MonaSans_800ExtraBold } from '@expo-google-fonts/mona-sans/800ExtraBold';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { type AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
-import { BlurView } from 'expo-blur';
 import { useFonts } from 'expo-font';
-import * as Haptics from 'expo-haptics';
 import { StatusBar } from 'expo-status-bar';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, AppState, Easing, LogBox, Platform, Share, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, AppState, Easing, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+import type { IconArt } from './art';
+import { Board, LedIcon, type Show, WIPE_MS } from './board';
 import {
-  type Buy, Game, Habit, isDay, type Item, KO_XP, LEDS, MAX_HP, MAX_TOKENS, parseBought, parseSave, play, POTION_HP, PRICES, recap, type Recap, reminders,
-  type Stat, todayKey, toggle,
+  addDays, BONUS, type Buy, countOn, create, daysBetween, type Draft, earliest, edit, EVERY_DAY, type Game, type Habit, history, isDay, isPaused, type Item,
+  LEDS, mondayOf, parseBought, parseSave, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, STATS, statLevel, stepOf,
+  todayKey,
 } from './habits';
-import { Habits, HabitSheet } from './screens/Habits';
+import { buzz, HOURS, mayNotify, mute, planReminders, sound, tickSound } from './phone';
+import { guess, type Preset } from './presets';
+import { battle, dayAt, type Fighter, type Fx, FX_MS, HIT_MS, MAX_WEEKS, type Moment, moment, MOMENT_MS, portrait, stall, title, year } from './scene';
+import { Editor, HabitSheet } from './screens/Habit';
+import { Habits } from './screens/Habits';
 import { Hero } from './screens/Hero';
-import { HOURS, Settings } from './screens/Settings';
-import { Shop } from './screens/Shop';
+import { Report } from './screens/Report';
+import { Settings } from './screens/Settings';
+import { type Pet, Shop } from './screens/Shop';
+import { Start } from './screens/Start';
 import { Today } from './screens/Today';
-import { alpha, C, F, glow, type Led, motion, NATIVE, onPaint, paint, RANK_INK } from './theme';
-import { Coin, Icon, type IconName, type Note, Press, Report, Ring, Room, Splash, Toast } from './ui';
+import { C, F, type Led, LED_INK, motion, NATIVE, onPaint, paint, RANK_INK } from './theme';
+import { cap, Card, dateText, type Gain, Icon, list, low, type Note, plural, Press, Toast, WIDE } from './ui';
 
 const KEY = 'habits.v1';
 const SHOP = 'shop.v1'; // what was bought, as { bought }
-const LED = 'led.v1'; // the LED colour in use
+const LED = 'led.v1'; // the light colour in use
+const PET = 'pet.v1'; // the companion walking with you, '' for none
 const SEEN = 'seen.v1'; // the last day the app was open, for the reports
 const SOUND = 'sound.v1'; // 'off' when muted
 const REMIND = 'reminder.v1'; // the reminder hour, '' when off
-const CHANNEL = 'reminders'; // Android files notifications under a channel
-const TAB_H = 64;
-type Tab = 'today' | 'habits' | 'hero' | 'shop' | 'settings';
-const TABS: { key: Tab; label: string; icon: IconName }[] = [
-  { key: 'today', label: 'Today', icon: 'today' },
-  { key: 'habits', label: 'Habits', icon: 'grid' },
-  { key: 'hero', label: 'Hero', icon: 'person' },
-  { key: 'shop', label: 'Shop', icon: 'storefront' },
-  { key: 'settings', label: 'Settings', icon: 'settings' },
+type Tab = 'today' | 'habits' | 'hero' | 'shop';
+const TABS: { key: Tab; label: string; icon: IconArt }[] = [
+  { key: 'today', label: 'Today', icon: 'sword' }, { key: 'habits', label: 'Habits', icon: 'week' },
+  { key: 'hero', label: 'Hero', icon: 'helm' }, { key: 'shop', label: 'Shop', icon: 'coin' },
 ];
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const cap = (w: string) => w[0].toUpperCase() + w.slice(1);
-
-// Loaded only once a reminder needs it: importing it warns in Expo Go even though local reminders work there
-// (only server push doesn't), and the web has no local notifications at all.
-const notifications = () => import('expo-notifications');
-LogBox.ignoreLogs(['not fully supported in Expo Go', 'unavailable in Expo Go']);
-
-// The phone's reminders are planned again from scratch after every change, one update at a time so two quick ticks
-// can't leave doubles behind. Phone only.
-let planning = Promise.resolve(), planned = false;
-const plan = (habits: Habit[], hour: number | null) => {
-  if (hour === null && !planned) return; // nothing to cancel yet
-  planned = true;
-  planning = planning
-    .then(async () => {
-      const N = await notifications();
-      await N.cancelAllScheduledNotificationsAsync();
-      if (hour === null) return;
-      for (const r of reminders(habits, new Date(), hour)) {
-        await N.scheduleNotificationAsync({
-          content: { title: r.title, body: r.body },
-          trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: r.at, channelId: CHANNEL },
-        });
-      }
-    })
-    .catch(() => {});
-};
-async function mayNotify() {
-  try {
-    const N = await notifications();
-    // Android 13 and up only asks once a channel exists.
-    if (Platform.OS === 'android') {
-      await N.setNotificationChannelAsync(CHANNEL, { name: 'Daily quest reminder', importance: N.AndroidImportance.DEFAULT });
-    }
-    return (await N.requestPermissionsAsync()).granted;
-  } catch {
-    return false;
-  }
-}
-
-// Short 8-bit sounds, made by assets/sfx/make.mjs. They mix with music, and stay quiet when the phone is on silent.
-const SFX = {
-  tick: require('./assets/sfx/tick.wav'), clear: require('./assets/sfx/clear.wav'), fanfare: require('./assets/sfx/fanfare.wav'),
-  coin: require('./assets/sfx/coin.wav'), hurt: require('./assets/sfx/hurt.wav'), ko: require('./assets/sfx/ko.wav'),
-};
-type Sfx = keyof typeof SFX;
-let players: Partial<Record<Sfx, AudioPlayer>> | null = null, muted = false;
-function preload() {
-  if (players) return;
-  players = {};
-  try {
-    setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers' }).catch(() => {});
-    for (const k of Object.keys(SFX) as Sfx[]) players[k] = createAudioPlayer(SFX[k]);
-  } catch {
-    // no sound on this device: the app works the same without it
-  }
-}
-function sound(name: Sfx) {
-  if (muted) return;
-  try {
-    preload();
-    const p = players?.[name];
-    p?.seekTo(0).catch(() => {});
-    p?.play();
-  } catch {
-    // a sound that can't play is never worth an error
-  }
-}
+type Big = Omit<Moment, 'at' | 'hero'> & { title: string; gains?: Gain[]; lines: string[] };
+type Open = { sheet: 'habit' | 'edit'; id: string } | { sheet: 'new' } | { sheet: 'settings'; importing?: boolean };
+const owns = (bought: Buy[], item: string) => item === 'amber' || bought.some(b => b.item === item);
+const words = (lines: (string | false | 0 | null | undefined)[]) => lines.filter((l): l is string => !!l);
 
 export default function App() {
   const [fonts, fontError] = useFonts({
-    [F.title]: HubotSans_800ExtraBold, [F.head]: HubotSans_700Bold, [F.body]: MonaSans_400Regular, [F.medium]: MonaSans_500Medium,
-    [F.semi]: MonaSans_600SemiBold, [F.bold]: MonaSans_700Bold, [F.dot]: Doto_900Black, ...Icon.font,
+    [F.body]: MonaSans_400Regular, [F.medium]: MonaSans_500Medium, [F.semi]: MonaSans_600SemiBold, [F.bold]: MonaSans_700Bold,
+    [F.title]: MonaSans_800ExtraBold, [F.dot]: Doto_900Black, ...Icon.font,
   });
   return (
     <SafeAreaProvider>
@@ -122,29 +64,38 @@ export default function App() {
 }
 
 function Tracker() {
-  const insets = useSafeAreaInsets();
-  const [habits, setHabits] = useState<Habit[]>([]);
+  const insets = useSafeAreaInsets(), width = Math.min(useWindowDimensions().width, WIDE), under = insets.top + width / 2;
   const [loaded, setLoaded] = useState(false);
   const [today, setToday] = useState(todayKey);
-  const [tab, setTab] = useState<Tab>('today');
-  const [sheet, setSheet] = useState<{ id?: string } | null>(null); // {} adds a habit, { id } edits one
-  const [toast, setToast] = useState<Note | null>(null);
-  const [splash, setSplash] = useState<Note | null>(null);
-  const [headerHeight, setHeaderHeight] = useState(0);
-  const [hour, setHour] = useState<number | null>(null);
+  const [habits, setHabits] = useState<Habit[]>([]);
   const [bought, setBought] = useState<Buy[]>([]);
+  const [hour, setHour] = useState<number | null>(null);
   const [led, setLed] = useState<Led>('amber');
+  const [pet, setPet] = useState<Pet | ''>('');
   const [soundOn, setSoundOn] = useState(true);
+  const [tab, setTab] = useState<Tab>('today');
+  const [day, setDay] = useState(''); // a past day picked on Today, '' for today itself
+  const [probe, setProbe] = useState(-1); // the day under your finger on the year board
+  const [open, setOpen] = useState<Open | null>(null);
   const [report, setReport] = useState<Recap | null>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [cards, setCards] = useState<{ queue: Big[]; at: number }>({ queue: [], at: 0 }); // big moments, shown one by one
+  const [fx, setFx] = useState<Fx[]>([]);
+  const [xpWas, setXpWas] = useState<Fighter['was']>();
   const game = useMemo(() => play(habits, today, bought), [habits, today, bought]);
   const seen = useRef<{ game: Game; today: string } | null>(null);
-  const ticked = useRef<'' | 'quest' | 'grid'>('');
-  const closeSplash = useCallback(() => setSplash(null), []);
+  const act = useRef<{ habit?: Habit; day: string } | null>(null); // what you just did; undoing something never sets it
+  const soon = useRef<ReturnType<typeof setTimeout>>(undefined); // big moments waiting for the fight to end
+  const card = cards.queue[0];
+
+  // A note you can still undo stays until it is done; the next one waits its turn.
+  const say = (n: Omit<Note, 'id'>) => setNotes(q => (q[0]?.undo && !n.undo ? [q[0], { ...n, id: q[0].id + 1 }] : [{ ...n, id: Date.now() }]));
+  const hush = useCallback(() => setNotes(q => q.slice(1)), []);
 
   useEffect(() => {
-    AsyncStorage.multiGet([KEY, SHOP, REMIND, LED, SOUND, SEEN]).then(([[, raw], [, shop], [, remind], [, color], [, sfx], [, last]]) => {
-      const day = todayKey();
-      const saved = raw ? parseSave(raw, day) : []; // fills in what older versions didn't save
+    AsyncStorage.multiGet([KEY, SHOP, REMIND, LED, SOUND, SEEN, PET]).then(([[, raw], [, shop], [, remind], [, color], [, sfx], [, last], [, friend]]) => {
+      const now = todayKey();
+      const saved = raw ? parseSave(raw, now) : []; // fills in what older versions didn't save
       const buys = shop ? parseBought(shop) : [];
       // Unreadable data is kept aside instead of being overwritten.
       if (saved) setHabits(saved);
@@ -152,29 +103,24 @@ function Tracker() {
       if (buys) setBought(buys);
       else AsyncStorage.setItem(`${SHOP}.unreadable`, shop!);
       setHour(HOURS.includes(Number(remind)) ? Number(remind) : null);
-      const mine = LEDS.find(l => l === color && buys?.some(b => b.item === l));
-      if (mine) paint(mine);
-      setLed(mine ?? 'amber');
-      muted = sfx === 'off';
-      setSoundOn(!muted);
-      if (!muted) preload();
+      const mine = LEDS.find(l => l === color && owns(buys ?? [], l)) ?? 'amber';
+      paint(mine);
+      setLed(mine);
+      setPet(PETS.find(p => p === friend && owns(buys ?? [], p)) ?? '');
+      setSoundOn(sfx !== 'off');
+      mute(sfx === 'off');
       // The first screen is compared with the last visit, to tell what happened while the app was closed.
-      if (saved && buys && isDay(last) && last < day) seen.current = { game: play(saved, last, buys), today: last };
+      if (saved && buys && isDay(last) && last < now) seen.current = { game: play(saved, last, buys), today: last };
       setLoaded(true);
     });
-    // The app usually comes back from the background on a new day.
+    // The app usually comes back from the background on a new day; while it is open, midnight moves it on.
     const sub = AppState.addEventListener('change', state => state === 'active' && setToday(todayKey()));
-    return () => sub.remove();
+    const clock = setInterval(() => setToday(todayKey()), 1000);
+    return () => {
+      sub.remove();
+      clearInterval(clock);
+    };
   }, []);
-
-  // While the app is open, midnight moves it on to the new day.
-  useEffect(() => {
-    const t = setInterval(() => {
-      const day = todayKey();
-      if (day !== today) setToday(day);
-    }, 1000);
-    return () => clearInterval(t);
-  }, [today]);
 
   useEffect(() => {
     if (loaded) AsyncStorage.setItem(KEY, JSON.stringify(habits));
@@ -183,88 +129,130 @@ function Tracker() {
     if (loaded) AsyncStorage.setItem(SHOP, JSON.stringify({ bought }));
   }, [bought, loaded]);
   useEffect(() => {
-    if (loaded) AsyncStorage.setItem(SEEN, today);
-  }, [today, loaded]);
-
+    if (loaded) AsyncStorage.multiSet([[LED, led], [PET, pet], [SEEN, today]]);
+  }, [led, pet, today, loaded]);
   // A tick can clear today's quest, so the reminders are planned again after every change (and on a new day).
   useEffect(() => {
-    if (!loaded || !NATIVE) return;
-    const t = setTimeout(() => plan(habits, hour), 500);
+    if (!loaded) return;
+    const t = setTimeout(() => planReminders(habits, hour), 500);
     return () => clearTimeout(t);
   }, [habits, hour, today, loaded]);
 
-  // After a tick or a night, announce the biggest thing that changed. The big moments take the whole screen.
-  useEffect(() => {
+  // Whatever changed shows on the board first, and then in words. Before the paint, so no bar jumps ahead of its blow.
+  useLayoutEffect(() => {
     if (!loaded) return;
-    const before = seen.current, how = ticked.current;
+    const before = seen.current, did = act.current;
     seen.current = { game, today };
-    ticked.current = '';
+    act.current = null;
     if (!before) return;
-    const was = before.game, id = Date.now();
-    if (before.today !== today) {
-      // A new week, or two days or more away: a report. Otherwise only what last night did.
-      const r = before.today < today ? recap(habits, bought, before.today, today) : null;
-      if (r) {
-        setReport(r);
-        sound(r.damage ? 'hurt' : 'clear');
-      } else if (game.knockouts > was.knockouts) {
-        setSplash({ id, kicker: 'Knocked out', big: `-${KO_XP} XP`, small: 'Your HP ran out. It is full again.', tone: C.hp });
-        sound('ko');
-        if (NATIVE) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      } else if (game.hp < was.hp) {
-        setToast({ id, kicker: 'Damage taken', big: `-${was.hp - game.hp} HP`, small: 'for the habits left undone', tone: C.hp });
-        sound('hurt');
-        if (NATIVE) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      } else if (game.used > was.used) {
-        setToast({ id, kicker: 'Rest token used', big: 'No damage', small: 'Your streaks go on.', tone: C.ink2 });
-        sound('clear');
-      }
+    if (game.xp < before.game.xp) clearTimeout(soon.current); // taken back before it was celebrated
+    if (before.today < today) morning(before.game, before.today);
+    else if (before.today === today && did) react(before.game, did);
+  }, [game, loaded, today]);
+  useEffect(() => {
+    if (!card) return;
+    sound(card.kind === 'ko' ? 'ko' : 'fanfare');
+    buzz(card.kind === 'ko' ? 'bad' : 'good');
+  }, [card]);
+
+  const celebrate = (big: Big[]) => setCards(c => ({ queue: [...c.queue, ...big], at: c.queue.length ? c.at : Date.now() }));
+
+  // A new day: a report after a week or a longer break, otherwise only what last night did.
+  function morning(was: Game, last: string) {
+    setDay('');
+    const r = recap(habits, bought, last, today), hurt = game.damage - was.damage;
+    if (r) {
+      setReport(r);
+      sound(r.damage ? 'hurt' : 'clear');
+    } else if (game.knockouts > was.knockouts) {
+      const fine = game.fined - was.fined;
+      celebrate([{ kind: 'ko', tone: C.hp, title: 'Knocked out', gains: fine ? [{ n: -fine, of: 'XP', tone: C.hp }] : [], lines: ['Your HP ran out last night.', 'It is full again.'] }]);
+    } else if (hurt > 0) {
+      say({ title: `You lost ${hurt} HP last night`, text: 'For what was left undone.', tone: C.hp });
+      setFx([{ kind: 'hurt', at: Date.now(), n: hurt }]);
+      sound('hurt');
+      buzz('hurt');
+    } else if (game.used > was.used) {
+      say({ title: 'Your rest token covered last night', text: 'No damage, and your streaks go on.' });
+      sound('clear');
+    }
+  }
+
+  // Something you just did: the blow lands, the boss falls, you level up.
+  function react(was: Game, { habit, day: on }: { habit?: Habit; day: string }) {
+    const wait = habit ? 0 : WIPE_MS, now = Date.now() + wait; // a bomb flies once the board has turned to the fight
+    const { boss } = game, gained = game.xp - was.xp, blow = was.boss.hp - boss.hp, won = boss.won && !was.boss.won;
+    if (gained <= 0 && blow <= 0) return;
+    const cleared = game.questToday && !was.questToday, hard = !habit || habit.stat === boss.weak;
+    const next: Fx[] = blow > 0 ? [{ kind: 'hit', at: now, by: habit?.stat ?? 'bomb', n: blow, weak: hard }] : [{ kind: 'gain', at: now, n: gained }];
+    if (won) next.push({ kind: 'fall', at: now });
+    if (cleared) next.push({ kind: 'cheer', at: now + HIT_MS });
+    setFx(old => [...old.filter(f => now - f.at < FX_MS), ...next]);
+    if (game.level === was.level) setXpWas({ xp: was.into / was.next, at: now });
+    if (habit) sound(tickSound(habits.filter(h => h.done.includes(today)).length));
+    if (blow > 0) {
+      setTimeout(() => {
+        sound(hard ? 'crit' : 'hit');
+        buzz(hard ? 'heavy' : 'blow');
+      }, wait + HIT_MS);
+    }
+
+    const k = habit?.stat, badges = game.titles.filter(t => !was.titles.includes(t)), up = game.rank !== was.rank;
+    const prize = list([`${game.reward.xp} XP`, `${game.reward.gold} gold`, game.hp > was.hp && `${game.hp - was.hp} HP`]);
+    const more: { title: string; text?: string }[] = [];
+    if (badges.length) more.push({ title: `New badge${badges.length > 1 ? 's' : ''}: ${list(badges)}` });
+    if (k && statLevel(game.stats[k]) > statLevel(was.stats[k])) {
+      more.push({ title: `${STATS[k]} is level ${statLevel(game.stats[k])}`, text: `From tomorrow: ${low(BONUS[k].says(game.tomorrow[k]))}.` });
+    }
+    const told = more.map(m => words([`${m.title}.`, m.text]).join(' '));
+    const big: Big[] = [];
+    const brings = (xp: number, gold: number): Gain[] => [{ n: xp, of: 'XP', tone: C.led }, { n: gold, of: 'gold', tone: C.gold }];
+    if (won) big.push({ kind: 'won', tone: C.led, title: `${boss.name} beaten`, gains: brings(boss.xp, boss.gold), lines: ['A new boss comes on Monday.'] });
+    if (game.perfect > was.perfect) {
+      big.push({ kind: 'perfect', tone: C.led, title: 'Perfect week', gains: brings(PERFECT.xp, game.reward.week), lines: ['Every quest cleared, Monday to Sunday.'] });
+    }
+    if (game.level > was.level) {
+      big.push({
+        kind: up ? 'rank' : 'level', text: up ? game.rank : String(game.level), tone: up ? RANK_INK[game.rank] : C.led, title: up ? `Rank ${game.rank}` : `Level ${game.level}`,
+        lines: words([
+          up && `You reached level ${game.level}, and your cape has a new colour.`,
+          game.class && !was.class && `You are a ${game.class} now, so your ${STATS[game.top].toLowerCase()} bonus counts double.`,
+          `${game.next - game.into} XP to level ${game.level + 1}.`,
+        ]),
+      });
+    }
+    if (big.length) {
+      big[big.length - 1].lines.push(...words([cleared && `Quest cleared: ${prize}.`, ...told]));
+      soon.current = setTimeout(() => celebrate(big), tab !== 'today' ? 0 : wait + (won ? 2000 : 1000)); // the fight goes first
       return;
     }
-    if (!how || game.xp <= was.xp) return;
-    const gained = `+${game.xp - was.xp} XP`;
-    const coins = game.earned > was.earned ? `+${game.earned - was.earned} G` : '';
-    const healed = game.hp > was.hp ? `+${game.hp - was.hp} HP` : '';
-    const title = game.titles.find(t => !was.titles.includes(t));
-    const beat = game.boss.won && !was.boss.won ? `${game.boss.name} defeated` : '';
-    const unlocked = game.class && !was.class ? `Class ${game.class}` : '';
-    const also = (...bits: string[]) => [...bits, gained, coins].filter(Boolean).join(' · ');
-    const big: Note | null =
-      game.rank !== was.rank ? { id, kicker: 'Rank up', big: `Rank ${game.rank}`, small: also(`Level ${game.level}`, unlocked, beat), tone: RANK_INK[game.rank] }
-      : game.level > was.level ? { id, kicker: 'Level up', big: `Level ${game.level}`, small: also(unlocked, beat) }
-      : beat ? { id, kicker: 'Boss defeated', big: game.boss.name, small: also() }
-      : null;
-    const small: Note | null = big ? null
-      : title ? { id, kicker: 'New title', big: title, small: also() }
-      : game.questToday && !was.questToday ? { id, kicker: 'Daily quest cleared', big: [gained, coins, healed].filter(Boolean).join('  ') }
-      : how === 'grid' ? { id, big: [gained, coins].filter(Boolean).join('  ') }
-      : null; // a tick on Today shows its XP floating up from the row instead
-    if (big) setSplash(big);
-    if (small) setToast(small);
-    sound(big ? 'fanfare' : small?.kicker ? 'clear' : 'tick');
-    // On a phone a tick also buzzes, harder for the big moments.
-    if (NATIVE && big) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    else if (NATIVE) Haptics.impactAsync(small ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light);
-  }, [game, loaded, today]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), toast.kicker ? 2400 : 1300);
-    return () => clearTimeout(t);
-  }, [toast]);
+    if (cleared) {
+      setTimeout(() => sound('clear'), HIT_MS + 200);
+      AccessibilityInfo.announceForAccessibility?.(`Quest cleared: ${prize}`); // to see it, look at the board and the heading
+    }
+    if (more.length) say({ title: more[0].title, text: words([more[0].text, ...told.slice(1)]).join(' ') });
+    else if (habit && on !== today) say({ title: `+${gained} XP`, text: `For ${dateText(on)}.` });
+  }
 
   const openTab = (next: Tab) => {
-    if (next !== tab && NATIVE) Haptics.selectionAsync();
+    if (next !== tab) buzz('tap');
     setTab(next);
+    setDay('');
+    setProbe(-1);
   };
-  const tick = (id: string, day: string, how: 'quest' | 'grid') => {
-    ticked.current = how;
-    setHabits(hs => hs.map(h => (h.id === id ? toggle(h, day) : h)));
+  const change = (id: string, how: (h: Habit) => Habit) => setHabits(hs => hs.map(h => (h.id === id ? how(h) : h)));
+  const count = (habit: Habit, on: string, n: number) => {
+    const had = countOn(habit, on);
+    act.current = { habit, day: on };
+    buzz('light');
+    change(habit.id, h => setCount(h, on, n));
+    if (!n && had > stepOf(habit.goal ?? 1)) say({ title: `${habit.name} is back at 0`, undo: () => change(habit.id, h => setCount(h, on, had)) });
   };
-  const add = (name: string, stat: Stat, days: number[]) =>
-    setHabits(hs => [...hs, { id: Date.now().toString(36), name, stat, created: today, done: [], days }]);
-  const edit = (id: string, name: string, stat: Stat, days: number[]) =>
-    setHabits(hs => hs.map(h => (h.id === id ? { ...h, name, stat, days } : h)));
+  const add = (drafts: Draft[]) => {
+    const id = Date.now().toString(36);
+    setHabits(hs => [...hs, ...drafts.map((d, i) => create(d, `${id}${i}`, today))]);
+  };
+  const start = (picked: Preset[]) => add(picked.map(p => ({ name: p.name, ...guess(p.name), days: p.days ?? EVERY_DAY, goal: p.goal, unit: p.unit })));
   const move = (id: string, by: number) =>
     setHabits(hs => {
       const i = hs.findIndex(h => h.id === id), j = i + by;
@@ -273,213 +261,193 @@ function Tracker() {
       [next[i], next[j]] = [next[j], next[i]];
       return next;
     });
-  const remove = (h: Habit, then: () => void) => {
-    const go = () => {
-      then();
-      setHabits(hs => hs.filter(x => x.id !== h.id));
-    };
-    if (Platform.OS === 'web') return window.confirm(`Delete "${h.name}" with its history and XP?`) && go(); // Alert does nothing on web
-    Alert.alert(`Delete "${h.name}"?`, 'Its history and XP go too.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: go },
-    ]);
+  const remove = (h: Habit) => {
+    const i = habits.indexOf(h);
+    setHabits(hs => hs.filter(x => x.id !== h.id));
+    say({ title: `Deleted ${h.name}`, text: 'Its history and XP went too.', undo: () => setHabits(hs => [...hs.slice(0, i), h, ...hs.slice(i)]) });
   };
-  const chooseReminder = async (h: number | null) => {
-    if (h !== null && NATIVE && !(await mayNotify())) {
-      return setToast({ id: Date.now(), kicker: 'Notifications are off', big: 'No reminder', small: 'Allow notifications for this app in Settings.', tone: C.hp });
-    }
-    setHour(h);
-    AsyncStorage.setItem(REMIND, h === null ? '' : String(h));
-  };
-  const buy = (item: Item) => {
-    if (game.gold < PRICES[item]) return;
-    setBought(bs => [...bs, { item, day: today }]);
-    sound('coin');
-    if (NATIVE) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const id = Date.now();
-    if (item === 'potion') setToast({ id, kicker: 'Potion', big: `+${Math.min(MAX_HP, game.hp + POTION_HP) - game.hp} HP`, tone: C.hp });
-    if (item === 'token') setToast({ id, kicker: 'Rest token', big: `${game.tokens + 1} of ${MAX_TOKENS} held` });
-  };
-  // A new LED colour repaints the whole app (see `paint`).
+
+  // A new light colour repaints the whole app (see `paint`).
   const pickLed = (l: Led) => {
     paint(l);
     setLed(l);
-    AsyncStorage.setItem(LED, l);
   };
-  const chooseLed = (l: Led) => {
-    if (l === 'amber' || bought.some(b => b.item === l)) return pickLed(l);
-    const go = () => {
-      buy(l);
-      pickLed(l);
-      setToast({ id: Date.now(), kicker: 'New LED colour', big: cap(l) });
-    };
-    const ask = `Buy the ${l} LED colour for ${PRICES[l]} gold?`;
-    if (Platform.OS === 'web') return window.confirm(ask) && go();
-    Alert.alert('Buy this colour?', ask, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Buy', onPress: go },
-    ]);
+  const buy = (item: Item) => {
+    if (game.gold < PRICES[item]) return;
+    const b: Buy = { item, day: today }, light = LEDS.find(l => l === item), friend = PETS.find(p => p === item);
+    act.current = { day: today };
+    setBought(bs => [...bs, b]);
+    if (light) pickLed(light);
+    if (friend) setPet(friend);
+    if (item === 'bomb') openTab('today'); // you want to see that
+    sound('coin');
+    buzz('blow');
+    const [head, text] = light ? [`${cap(light)} is on`] : friend ? [`The ${friend} walks with you now`]
+      : item === 'potion' ? ['You drank a potion', `${Math.min(game.max, game.hp + POTION_HP) - game.hp} HP back.`]
+      : item === 'token' ? ['Rest token packed', 'It covers the next day you leave something undone.']
+      : item === 'scroll' ? ['Double XP today', 'For every habit, also the ones you already ticked.'] : ['Bomb thrown'];
+    say({
+      title: head, text, undo: () => {
+        setBought(bs => bs.filter(x => x !== b));
+        if (light) pickLed(led);
+        if (friend) setPet(pet);
+      },
+    });
+  };
+
+  const chooseHour = async (h: number | null) => {
+    if (h !== null && !(await mayNotify())) return say({ title: 'Notifications are off', text: 'Allow them for this app in the phone’s settings.', tone: C.hp });
+    setHour(h);
+    AsyncStorage.setItem(REMIND, h === null ? '' : String(h));
   };
   const chooseSound = (on: boolean) => {
-    muted = !on;
+    mute(!on);
     setSoundOn(on);
     AsyncStorage.setItem(SOUND, on ? '' : 'off');
-    sound('tick');
+    sound('coin');
   };
   // The save file is plain text: the phone's share menu sends it to Notes or Mail (the web preview copies it instead).
   const exportSave = () => {
     const text = JSON.stringify({ app: 'life-tracker', saved: today, habits, bought });
-    if (NATIVE) return Share.share({ message: text }).catch(() => {});
+    if (NATIVE) return void Share.share({ message: text }).catch(() => {});
     (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(
-      () => setToast({ id: Date.now(), kicker: 'Save file copied', big: plural(habits.length, 'habit') }),
-      () => setToast({ id: Date.now(), kicker: 'Copy failed', big: 'Try again', tone: C.hp }),
+      () => say({ title: 'Save file copied', text: `${plural(habits.length, 'habit')} with all their history.` }),
+      () => say({ title: 'Could not copy the save file', text: 'Allow this page to use the clipboard and try again.', tone: C.hp }),
     );
   };
-  const importSave = (text: string, then: () => void) => {
+  const importSave = (text: string) => {
     const next = parseSave(text, today), buys = parseBought(text);
     if (!next || !buys) {
-      return setToast({ id: Date.now(), kicker: 'Not a save file', big: 'Nothing changed', small: 'Paste the whole text from Export.', tone: C.hp });
+      say({ title: 'That is not a save file', text: 'Paste the whole text you got from Export.', tone: C.hp });
+      return false;
     }
-    const go = () => {
-      setHabits(next);
-      setBought(buys);
-      if (led !== 'amber' && !buys.some(b => b.item === led)) pickLed('amber');
-      then();
-      setToast({ id: Date.now(), kicker: 'Save file loaded', big: plural(next.length, 'habit') });
-    };
-    const ask = `Replace your ${plural(habits.length, 'habit')} with the ${next.length} in this save file? What you bought is replaced too.`;
-    if (Platform.OS === 'web') return window.confirm(ask) && go();
-    Alert.alert('Load this save file?', ask, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Replace', style: 'destructive', onPress: go },
-    ]);
+    setHabits(next);
+    setBought(buys);
+    if (!owns(buys, led)) pickLed('amber');
+    if (!pet || !owns(buys, pet)) setPet([...buys].reverse().map(b => PETS.find(p => p === b.item)).find(Boolean) ?? '');
+    setTab('today');
+    say({
+      title: `Loaded ${plural(next.length, 'habit')}`, text: 'The save file replaced what was here.', undo: () => {
+        setHabits(habits);
+        setBought(bought);
+        pickLed(led);
+        setPet(pet);
+      },
+    });
+    return true;
   };
 
+  // A year of days for the board, from your first Monday while it still fits.
+  const days = useMemo(() => {
+    const first = mondayOf(earliest([today, ...habits.flatMap(h => [h.created, h.done[0] ?? today])])), oldest = addDays(mondayOf(today), -7 * (MAX_WEEKS - 1));
+    const from = first > oldest ? first : oldest;
+    return history(habits, from, daysBetween(from, today) + 1);
+  }, [habits, today]);
+
   if (!loaded) return <View style={s.screen} />;
-  const top = headerHeight || insets.top + 72; // until the header has measured itself
-  const tabBottom = Math.max(12, insets.bottom - 8);
-  const at = sheet?.id ? habits.findIndex(h => h.id === sheet.id) : -1;
-  const openNew = () => setSheet({});
-  const openEdit = (id: string) => setSheet({ id });
+  const fresh = !habits.length, lit = LED_INK[led], tone = RANK_INK[game.rank], { boss } = game;
+  const hero: Fighter = {
+    look: game.class ?? 'Novice', led: lit, cape: game.rank === 'E' ? '' : tone, hp: game.hp, max: game.max, xp: game.into / game.next, was: xpWas, pet,
+  };
+  const [show, label]: [Show, string] =
+    card ? [{ id: `card${cards.at}`, draw: t => moment({ ...card, hero, at: cards.at }, t), until: cards.at + MOMENT_MS }, card.title]
+    : fresh ? [{ id: 'title', draw: t => title(lit, t), until: 0 }, 'Life tracker']
+    : tab === 'habits' ? [{ id: 'year', draw: t => year(days, lit, t, probe), until: 0 }, `Your last ${plural(Math.ceil(days.length / 7), 'week')}, a light for every day`]
+    : tab === 'hero' ? [{ id: 'hero', draw: t => portrait(hero, game.level, game.rank, tone, t), until: 0 }, `${hero.look}, level ${game.level}, rank ${game.rank}`]
+    : tab === 'shop' ? [{ id: 'shop', draw: t => stall(hero, game.gold, t), until: 0 }, `The shop. You have ${game.gold} gold`]
+    : [
+      { id: 'today', draw: t => battle({ hero, boss, hour: new Date(t).getHours() + new Date(t).getMinutes() / 60, fx }, t), until: Math.max(0, ...fx.map(f => f.at)) + FX_MS },
+      `You have ${game.hp} of ${game.max} HP. ${!boss.max ? 'No boss this week' : boss.won ? `The ${boss.name} is beaten` : `The ${boss.name} has ${boss.hp} of ${boss.max} HP`}`,
+    ];
+  const at = open && 'id' in open ? habits.findIndex(h => h.id === open.id) : -1, habit = habits[at];
+  const close = () => setOpen(null);
 
   return (
     <View style={s.screen}>
-      <Room.Provider value={{ top, bottom: tabBottom + TAB_H }}>
-        <FadeIn key={tab}>
-          {tab === 'today' && (
-            <Today game={game} habits={habits} today={today} onTick={id => tick(id, today, 'quest')} onAdd={openNew} onEdit={openEdit} />
-          )}
-          {tab === 'habits' && (
-            <Habits habits={habits} today={today} rest={game.rested} onTick={(id, day) => tick(id, day, 'grid')} onAdd={openNew} onEdit={openEdit} />
-          )}
-          {tab === 'hero' && <Hero game={game} />}
-          {tab === 'shop' && <Shop game={game} bought={bought} led={led} onBuy={buy} onLed={chooseLed} />}
-          {tab === 'settings' && (
-            <Settings hour={hour} soundOn={soundOn} onHour={chooseReminder} onSound={chooseSound} onExport={exportSave} onImport={importSave} />
-          )}
-        </FadeIn>
-      </Room.Provider>
-      <Header game={game} top={insets.top} onHeight={setHeaderHeight} onHero={() => openTab('hero')} />
-      <TabBar tab={tab} onTab={openTab} bottom={tabBottom} left={habits.length > 0 && !game.questToday && !game.restToday} />
-      {sheet && (
+      {/* While something covers the page, Android's screen reader has to stay out of it (iOS and the web know from the panel itself). */}
+      <View style={s.grow} importantForAccessibility={open || report || card ? 'no-hide-descendants' : 'auto'}>
+        <View style={[s.board, { paddingTop: insets.top }]}>
+          <Board show={show} width={width} label={label} onTouch={tab === 'habits' && !fresh && !card ? (x, y) => setProbe(dayAt(days.length, x, y)) : undefined} />
+        </View>
+        <View style={s.grow} key={fresh ? 'start' : tab}>
+          {fresh ? <Start hour={hour} onHour={chooseHour} onStart={start} onOwn={() => setOpen({ sheet: 'new' })} onLoad={() => setOpen({ sheet: 'settings', importing: true })} />
+            : tab === 'today' ? <Today game={game} habits={habits} today={today} day={day || today} onDay={setDay} onCount={count} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
+            : tab === 'habits' ? <Habits game={game} habits={habits} today={today} probe={days[probe] ?? null} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
+            : tab === 'hero' ? <Hero game={game} onSettings={() => setOpen({ sheet: 'settings' })} />
+            : <Shop game={game} bought={bought} led={led} pet={pet} onBuy={buy} onLed={pickLed} onPet={setPet} />}
+        </View>
+        {!fresh && <TabBar tab={tab} onTab={openTab} width={width} bottom={insets.bottom} />}
+      </View>
+
+      {open?.sheet === 'habit' && habit && (
         <HabitSheet
-          key={sheet.id ?? 'new'}
-          habit={habits[at]}
-          first={at === 0}
-          last={at === habits.length - 1}
-          onSave={(name, stat, days) => (sheet.id ? edit(sheet.id, name, stat, days) : add(name, stat, days))}
-          onMove={by => sheet.id && move(sheet.id, by)}
-          onRemove={then => at >= 0 && remove(habits[at], then)}
-          onClose={() => setSheet(null)}
+          habit={habit}
+          game={game}
+          today={today}
+          onDay={d => count(habit, d, habit.done.includes(d) ? 0 : (habit.goal ?? 1))}
+          onEdit={() => setOpen({ sheet: 'edit', id: habit.id })}
+          onPause={() => change(habit.id, h => (isPaused(h, today) ? resume : pause)(h, today))}
+          onClose={close}
         />
       )}
-      {toast && <Toast key={toast.id} note={toast} top={top + 8} />}
-      {splash && <Splash key={splash.id} note={splash} onClose={closeSplash} />}
-      {report && <Report r={report} hp={game.hp} onClose={() => setReport(null)} />}
+      {(open?.sheet === 'new' || (open?.sheet === 'edit' && habit)) && (
+        <Editor
+          habit={habit}
+          first={at === 0}
+          last={at === habits.length - 1}
+          onSave={d => (habit ? change(habit.id, h => edit(h, d, today)) : add([d]))}
+          onMove={by => habit && move(habit.id, by)}
+          onRemove={() => habit && remove(habit)}
+          onClose={close}
+        />
+      )}
+      {open?.sheet === 'settings' && (
+        <Settings importing={!!open.importing} hour={hour} soundOn={soundOn} onHour={chooseHour} onSound={chooseSound} onExport={exportSave} onImport={importSave} onClose={close} />
+      )}
+      {report && (
+        <Report
+          r={report}
+          game={game}
+          habits={habits}
+          onClose={() => {
+            setReport(null);
+            openTab('today');
+          }}
+        />
+      )}
+      {notes[0] && <Toast key={notes[0].id} note={notes[0]} top={(open ? insets.top : under) + 8} onClose={hush} />}
+      {card && <Card key={cards.at} title={card.title} gains={card.gains} lines={card.lines} tone={card.tone} top={under} onClose={() => setCards(c => ({ queue: c.queue.slice(1), at: Date.now() }))} />}
     </View>
   );
 }
 
-// A new tab slides in softly.
-function FadeIn({ children }: { children: ReactNode }) {
-  const a = useRef(new Animated.Value(motion.calm ? 1 : 0)).current;
+// The tabs, under a row of LEDs whose lit part slides to the one you are on.
+function TabBar({ tab, onTab, width, bottom }: { tab: Tab; onTab: (t: Tab) => void; width: number; bottom: number }) {
+  const i = TABS.findIndex(t => t.key === tab), x = useRef(new Animated.Value(i)).current, cell = width / TABS.length;
   useEffect(() => {
-    Animated.timing(a, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
-  }, [a]);
-  return (
-    <Animated.View style={[s.grow, { opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>
-      {children}
-    </Animated.View>
-  );
-}
-
-// Always on top: your level (its ring fills with XP), rank, class and title, HP and gold.
-function Header({ game, top, onHeight, onHero }: { game: Game; top: number; onHeight: (h: number) => void; onHero: () => void }) {
-  const tone = RANK_INK[game.rank];
-  const sub = [game.class, game.titles[game.titles.length - 1]].filter(Boolean).join(' · ') || 'No title yet';
-  return (
-    <View style={[s.header, { paddingTop: top + 8 }]} onLayout={e => onHeight(e.nativeEvent.layout.height)}>
-      <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-      <View style={s.headerIn}>
-        <Press
-          onPress={onHero}
-          style={s.who}
-          scale={0.98}
-          accessibilityRole="button"
-          accessibilityLabel={`Level ${game.level}, rank ${game.rank}, ${game.into} of ${game.next} XP. Open Hero`}
-        >
-          <View>
-            <Ring size={48} value={game.into} max={game.next} lap={game.level} dots={20}>
-              <Text style={s.ringLevel}>{game.level}</Text>
-            </Ring>
-            <View style={[s.rankBadge, { borderColor: tone }]}>
-              <Text style={[s.rankLetter, { color: tone }]}>{game.rank}</Text>
-            </View>
-          </View>
-          <View style={s.grow}>
-            <Text style={s.level}>Level {game.level}</Text>
-            <Text style={s.sub} numberOfLines={1}>{sub}</Text>
-          </View>
-        </Press>
-        <View style={[s.pill, game.hp <= 30 && s.pillLow]} accessible accessibilityLabel={`${game.hp} of ${MAX_HP} HP`}>
-          <Icon name="heart" size={14} color={C.hp} />
-          <Text style={s.pillText}>{game.hp}</Text>
-        </View>
-        <View style={s.pill} accessible accessibilityLabel={`${game.gold} gold`}>
-          <Coin size={13} />
-          <Text style={s.pillText}>{game.gold}</Text>
-        </View>
-      </View>
-    </View>
-  );
-}
-
-// The floating tab bar; a lit dot on Today while habits are left.
-function TabBar({ tab, onTab, bottom, left }: { tab: Tab; onTab: (t: Tab) => void; bottom: number; left: boolean }) {
-  const [width, setWidth] = useState(0);
-  const i = TABS.findIndex(t => t.key === tab);
-  const x = useRef(new Animated.Value(i)).current;
-  useEffect(() => {
-    Animated.spring(x, { toValue: i, damping: 18, stiffness: 220, useNativeDriver: NATIVE }).start();
+    Animated.timing(x, { toValue: i, duration: motion.calm ? 0 : 260, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
   }, [i, x]);
-  const cell = (width - 12) / TABS.length;
+  const leds = (count: number, color: string) => (
+    <Svg width={(width * count) / 64} height={width / 64} viewBox={`0 0 ${count} 1`}>
+      <Path d={Array.from({ length: count }, (_, n) => `M${n + 0.5} .5h.01`).join('')} stroke={color} strokeWidth={0.7} strokeLinecap="round" />
+    </Svg>
+  );
   return (
-    <View style={[s.tabWrap, { bottom }]} pointerEvents="box-none">
-      <View style={s.tabs} onLayout={e => setWidth(e.nativeEvent.layout.width)} accessibilityRole="tablist">
-        <BlurView intensity={60} tint="dark" style={[StyleSheet.absoluteFill, s.tabGlass]} />
-        {width > 0 && <Animated.View style={[s.tabLight, { width: cell, transform: [{ translateX: Animated.multiply(x, cell) }] }]} />}
-        {TABS.map(t => {
-          const on = t.key === tab;
-          return (
-            <Press key={t.key} onPress={() => onTab(t.key)} style={s.tab} scale={0.9} accessibilityRole="tab" aria-selected={on} accessibilityLabel={t.label}>
-              <View>
-                <Icon name={(on ? t.icon : `${t.icon}-outline`) as IconName} size={22} color={on ? C.led : C.ink3} />
-                {t.key === 'today' && left && <View style={s.badge} />}
-              </View>
-              <Text style={[s.tabText, on && { color: C.led }]}>{t.label}</Text>
-            </Press>
-          );
-        })}
+    <View style={[s.tabs, { paddingBottom: bottom }]} accessibilityRole="tablist">
+      <View style={{ width }}>
+        {leds(64, C.line)}
+        <Animated.View style={[s.tabLight, { transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, cell] }) }] }]}>{leds(16, C.led)}</Animated.View>
+        <View style={s.tabRow}>
+          {TABS.map(t => {
+            const on = t.key === tab;
+            return (
+              <Press key={t.key} onPress={() => onTab(t.key)} style={s.tab} scale={0.92} accessibilityRole="tab" aria-selected={on} accessibilityLabel={t.label}>
+                <LedIcon name={t.icon} color={on ? C.led : C.ink3} size={24} unlit={false} />
+                <Text style={[s.tabText, on && { color: C.ink }]}>{t.label}</Text>
+              </Press>
+            );
+          })}
+        </View>
       </View>
     </View>
   );
@@ -488,29 +456,12 @@ function TabBar({ tab, onTab, bottom, left }: { tab: Tab; onTab: (t: Tab) => voi
 const makeStyles = () => StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   grow: { flex: 1 },
-
-  header: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: 1, borderColor: C.line, backgroundColor: 'rgba(7,8,10,0.7)', zIndex: 5 },
-  headerIn: { flexDirection: 'row', alignItems: 'center', gap: 8, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  ringLevel: { fontFamily: F.dot, fontSize: 19, lineHeight: 23, color: C.led, textShadowColor: glow(0.6), textShadowRadius: 8, textShadowOffset: { width: 0, height: 0 } },
-  rankBadge: { position: 'absolute', right: -4, bottom: -4, width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' },
-  rankLetter: { fontFamily: F.bold, fontSize: 10, lineHeight: 13 },
-  level: { fontFamily: F.head, fontSize: 17, color: C.ink },
-  sub: { fontFamily: F.body, fontSize: 13, color: C.ink2, marginTop: 1 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 11, borderRadius: 99, backgroundColor: C.raised, borderWidth: 1, borderColor: C.line },
-  pillLow: { borderColor: alpha(C.hp, 0.6), backgroundColor: alpha(C.hp, 0.1) },
-  pillText: { fontFamily: F.bold, fontSize: 15, color: C.ink, fontVariant: ['tabular-nums'] },
-
-  tabWrap: { position: 'absolute', left: 0, right: 0, paddingHorizontal: 16, alignItems: 'center', zIndex: 6 },
-  tabs: {
-    width: '100%', maxWidth: 480, height: TAB_H, flexDirection: 'row', padding: 6, borderRadius: 26, borderWidth: 1, borderColor: C.line2,
-    backgroundColor: 'rgba(14,17,21,0.72)', boxShadow: '0 14px 40px rgba(0,0,0,0.6)',
-  },
-  tabGlass: { borderRadius: 26, overflow: 'hidden' },
-  tabLight: { position: 'absolute', top: 6, bottom: 6, left: 6, borderRadius: 20, backgroundColor: glow(0.12), borderWidth: 1, borderColor: glow(0.22) },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  tabText: { fontFamily: F.semi, fontSize: 11, color: C.ink3 },
-  badge: { position: 'absolute', top: -2, right: -5, width: 9, height: 9, borderRadius: 5, backgroundColor: C.led, borderWidth: 1.5, borderColor: '#0e1115', boxShadow: `0 0 6px ${glow(1)}` },
+  board: { alignItems: 'center' },
+  tabs: { alignItems: 'center', backgroundColor: C.bg },
+  tabLight: { position: 'absolute', top: 0, left: 0 },
+  tabRow: { flexDirection: 'row' },
+  tab: { flex: 1, height: 60, alignItems: 'center', justifyContent: 'center', gap: 5 },
+  tabText: { fontFamily: F.semi, fontSize: 12.5, lineHeight: 15, color: C.ink3 },
 });
 let s = makeStyles();
 onPaint(() => (s = makeStyles()));

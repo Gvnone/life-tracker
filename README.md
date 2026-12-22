@@ -2,25 +2,28 @@
 
 [![test](https://github.com/Gvnone/life-tracker/actions/workflows/test.yml/badge.svg)](https://github.com/Gvnone/life-tracker/actions/workflows/test.yml)
 
-A habit tracker for your phone that turns your days into a leveling game. Five tabs: Today (the daily quest with a countdown to midnight, and the week's boss), Habits (a 12-week dot grid per habit), Hero (level, rank, stats and titles), Shop and Settings, with your level, HP and gold always on top. It has the dark, amber-LED look of [duulga.dev](https://duulga.dev). Built with Expo and React Native in TypeScript.
+A habit tracker for your phone that plays like a role-playing game. You are the little hero on the LED board: every habit you tick is a blow against the boss of the week, and every one you skip costs you HP at midnight. It has the amber dot-matrix look of [duulga.dev](https://duulga.dev). Built with Expo and React Native in TypeScript, with no account and no server.
+
+![The four tabs: today's quest with the boss fight, how your habits are going, your hero, and the shop](docs/screens.png)
 
 ## How it plays
 
-- **XP:** every habit you tick earns 10 XP, plus 1 for every day its streak has run (up to +10).
-- **Daily quest:** finish every habit due that day for a 25 XP bonus.
-- **Days off:** give a habit days off (say, the gym only on Monday, Wednesday and Friday). On those days it isn't part of the quest, costs no HP and its streak waits; ticking it anyway still earns XP and hits the boss.
-- **HP:** you have 100 HP. When a day ends, every due habit you left undone costs 10 HP; clearing the daily quest heals 20 right away. At 0 HP you are knocked out: you lose 100 XP and your HP fills up again.
-- **Weekly boss:** every Monday a new boss appears with 5 HP for each habit (fewer for a habit with days off, and in your first week). Every tick that week hits it once; beat it by Sunday for 10 XP per HP. A habit added mid-week joins next week's fight.
-- **Levels and ranks:** each level needs a bit more XP than the last; every 10 levels you rank up, from E through D, C, B and A to S at level 50.
-- **Stats and class:** each habit trains one stat (STR, AGI, VIT, INT or WIS), which grows with every tick. From level 5 your top stat gives you a class: Warrior, Ranger, Guardian, Mage or Sage.
-- **Titles:** First Step, Week Warrior, Quest Clearer, Boss Hunter, Iron Will, Centurion and Legend unlock as you go.
-- **Gold and the shop:** a cleared daily quest earns 10 gold and a beaten boss 2 gold per HP. Spend it on a potion (+50 HP right away), a rest token (you can hold 2; when a day ends with habits undone it is used by itself: no damage, and your streaks go on) or a new LED colour for the screen (green, ice, rose or violet; amber is free).
-- **Reports:** on the first visit of a new week you get last week's report (quests cleared, XP, gold, damage, the boss); after two days or more away, a report on what happened since your last visit.
-- Level ups, rank ups, beaten bosses and knockouts take the whole screen; a cleared quest, a new title or damage taken pops up smaller; each tick's XP floats up from its button. Short 8-bit sounds go with them (off in Settings, and quiet when the phone is on silent), and on a phone it buzzes too.
+- **Daily quest:** finish everything that is due today for 25 XP, 10 gold and 20 HP.
+- **XP and levels:** a tick earns 10 XP, plus 1 for every day its streak has run (up to 10 more). Each level asks for a bit more than the last, and every 10 levels you rank up, from E through D, C, B and A to S at level 50.
+- **The boss of the week:** every Monday brings one of ten, with 50 HP for each habit you do daily. A tick takes 10 HP off, or double if the habit trains the stat it is weak to. Beat it by Sunday for XP and gold.
+- **HP:** you have 100. When a day ends, every habit left undone costs 10. At 0 you are knocked out: you lose 100 XP and start again with full HP.
+- **Stats:** every habit trains one, and every stat level is a bonus: strength hits harder, agility dodges damage, vitality gives more HP, intelligence more XP and wisdom more gold. From level 5 your best stat makes you a Warrior, Ranger, Guardian, Mage or Sage, and doubles its bonus.
+- **Perfect weeks and badges:** clear every quest from Monday to Sunday for 50 XP and 20 gold more. There are 15 badges, from First Step to Legend.
+- **Shop:** potions, rest tokens that cover a missed day, double-XP scrolls, bombs, four companions that walk with you, and other colours for your lights.
 
-It is still a habit tracker underneath: a dot grid of the last 12 weeks per habit (tap a past dot to fix a missed day), current and best streaks, habits you rename, give days off, move or delete with the pencil in Habits (or by holding a habit on Today), and everything saved on the phone (no account, no server). XP is worked out from the ticked days, so unticking a day takes its XP back.
+## What it tracks
 
-**Reminder and save file:** pick a time in Settings and your phone reminds you that evening if the daily quest isn't cleared yet (a local notification from the phone itself, so it works in Expo Go). Export a save file through the share menu to keep your progress safe, and paste it back with Import on a new phone.
+- **Any rhythm:** every day, only on some weekdays, or counting up to a goal (8 glasses, 10,000 steps). Changing the days never re-scores the past.
+- **Life happens:** pause a habit for a while and its streak waits. Forgot to tick something? Pick the day and fill it in.
+- **How it is going:** a light for every day of the last year, your last 30 days against the 30 before, your best and hardest weekday, and a calendar for every habit.
+- **Reports:** last week on your first visit of a new one, or what happened while you were away.
+- **Evening reminder:** a notification from the phone itself, only on evenings when something is still open.
+- **Save file:** everything lives on the phone only. Export it as text through the share menu, and paste it back on another phone.
 
 ## Run it
 
@@ -31,7 +34,12 @@ npx expo start
 
 Scan the QR code with the Expo Go app (on iPhone, with the camera). Press `w` to open it in a browser instead.
 
-Fonts: [Hubot Sans](https://fonts.google.com/specimen/Hubot+Sans) and [Mona Sans](https://fonts.google.com/specimen/Mona+Sans) by GitHub, and [Doto](https://fonts.google.com/specimen/Doto), all under the SIL Open Font License, loaded with `@expo-google-fonts`. Icons: Ionicons (MIT), through `@expo/vector-icons`. The sounds are made from plain square and triangle waves by `assets/sfx/make.mjs` (`node assets/sfx/make.mjs` makes them again).
+## How it is built
+
+- **The whole game is worked out from the ticked days and the purchases**, oldest first, every time something changes ([habits.ts](habits.ts)). Apart from your settings nothing else is saved, so unticking a day takes back exactly what it gave.
+- **The LED board is a 64 by 32 grid drawn by plain functions of time** ([scene.ts](scene.ts)): give one a moment and it returns a grid of colours. There are no image files in it; the heroes, bosses and icons are typed as text ([art.ts](art.ts)).
+- **The sounds and the app icon come from small scripts** without extra packages: `node assets/sfx/make.mjs` and `node assets/icons.mjs` make them again.
+- Everything has a label for screen readers, and with reduced motion on, the board only shows how things end.
 
 ## Test
 
@@ -40,3 +48,5 @@ npm test
 ```
 
 The same checks and a type check run on GitHub on every push.
+
+Fonts: [Mona Sans](https://fonts.google.com/specimen/Mona+Sans) by GitHub and [Doto](https://fonts.google.com/specimen/Doto), both under the SIL Open Font License. Interface icons: Ionicons (MIT), through `@expo/vector-icons`.

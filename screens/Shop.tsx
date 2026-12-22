@@ -1,118 +1,89 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { BOSS_GOLD, type Buy, type Game, LEDS, MAX_HP, MAX_TOKENS, POTION_HP, PRICES, QUEST_GOLD } from '../habits';
+import { ITEM_ART, PET_ART } from '../art';
+import { Dots } from '../board';
+import { BOMB_HIT, type Buy, type Game, type Item, LEDS, MAX_TOKENS, PETS, POTION_HP, PRICES } from '../habits';
 import { alpha, C, F, type Led, LED_INK, onPaint } from '../theme';
-import { Card, Coin, Head, Press, Screen, Sprite, Title, ts } from '../ui';
+import { cap, Chip, Head, Press, Price, Row, Screen, ts } from '../ui';
 
-type Props = { game: Game; bought: Buy[]; led: Led; onBuy: (item: 'potion' | 'token') => void; onLed: (led: Led) => void };
-const cap = (w: string) => w[0].toUpperCase() + w.slice(1);
+export type Pet = (typeof PETS)[number];
+// What each thing does, and why you can't use it right now if that is so.
+const ITEMS: { item: Item; name: string; says: (g: Game) => string; stop: (g: Game) => string | false }[] = [
+  { item: 'potion', name: 'Potion', says: () => `Heals ${POTION_HP} HP right away`, stop: g => g.hp >= g.max && 'Your HP is full' },
+  { item: 'token', name: 'Rest token', says: g => `Covers one missed day${g.tokens ? `\nYou hold ${g.tokens}` : ''}`, stop: g => g.tokens >= MAX_TOKENS && `You hold ${MAX_TOKENS}, the most you can carry` },
+  { item: 'scroll', name: 'XP scroll', says: () => 'Double XP for today', stop: g => g.scroll && 'Today’s habits give double XP' },
+  { item: 'bomb', name: 'Bomb', says: () => `Takes ${BOMB_HIT} HP off the boss`, stop: g => (!g.boss.max ? 'There is no boss this week' : g.boss.won && 'The boss is already beaten') },
+];
+const PET_SAYS: Record<Pet, string> = { slime: 'Bounces along', cat: 'Goes where it likes', owl: 'Stays up with you', dragon: 'Still small' };
 
-// Gold buys potions, rest tokens and LED colours for the whole app.
-export function Shop({ game, bought, led, onBuy, onLed }: Props) {
+type Props = { game: Game; bought: Buy[]; led: Led; pet: Pet | ''; onBuy: (item: Item) => void; onLed: (led: Led) => void; onPet: (pet: Pet | '') => void };
+// What gold buys: help for a bad day, a companion, and other colours for your lights.
+export function Shop({ game, bought, led, pet, onBuy, onLed, onPet }: Props) {
+  const mine = (item: string) => item === 'amber' || bought.some(b => b.item === item);
+  const price = (item: Item, name: string, stop?: string | false) => (
+    <Price
+      price={PRICES[item]}
+      disabled={!!stop || game.gold < PRICES[item]}
+      label={`Buy ${name} for ${PRICES[item]} gold${stop ? `. ${stop}` : game.gold < PRICES[item] ? `. You need ${PRICES[item] - game.gold} more` : ''}`}
+      onPress={() => onBuy(item)}
+    />
+  );
   return (
     <Screen>
-      <Title kicker="Spend your gold" title="Shop" />
-      <Card style={s.purse}>
-        <Coin size={34} />
-        <View style={s.grow} accessible accessibilityLabel={`${game.gold} gold`}>
-          <Text style={s.gold}>{game.gold}</Text>
-          <Text style={ts.small}>gold</Text>
-        </View>
-        <Text style={[ts.small, s.earn]}>+{QUEST_GOLD} G a daily quest{'\n'}+{BOSS_GOLD} G a boss HP</Text>
-      </Card>
-      <Ware
-        art="Potion"
-        name="Potion"
-        note={`+${POTION_HP} HP right away. You have ${game.hp} / ${MAX_HP}.`}
-        price={PRICES.potion}
-        gold={game.gold}
-        full={game.hp >= MAX_HP}
-        onBuy={() => onBuy('potion')}
-      />
-      <Ware
-        art="Rest token"
-        name="Rest token"
-        note={`Used by itself when a day ends with habits undone: no damage, and your streaks go on. You hold ${game.tokens} / ${MAX_TOKENS}.`}
-        price={PRICES.token}
-        gold={game.gold}
-        full={game.tokens >= MAX_TOKENS}
-        onBuy={() => onBuy('token')}
-      />
-      <Card>
-        <Head title="LED colour" right="Repaints the app" />
-        <View style={s.leds}>
-          {LEDS.map(l => {
-            const owned = l === 'amber' || bought.some(b => b.item === l), price = l === 'amber' ? 0 : PRICES[l], [light] = LED_INK[l];
-            const short = !owned && game.gold < price, on = led === l;
-            return (
-              <Press
-                key={l}
-                onPress={() => onLed(l)}
-                disabled={short}
-                scale={0.94}
-                style={[s.led, on && { borderColor: light, backgroundColor: alpha(light, 0.08) }, short && s.dim]}
-                accessibilityRole={owned ? 'radio' : 'button'}
-                aria-checked={owned ? on : undefined}
-                accessibilityLabel={owned ? `${l} LED` : `Buy the ${l} LED for ${price} gold`}
-              >
-                <View style={[s.swatch, { backgroundColor: light, boxShadow: `0 0 ${on ? 16 : 6}px ${alpha(light, on ? 0.9 : 0.35)}` }]} />
-                <Text style={[s.ledName, on && { color: light }]}>{cap(l)}</Text>
-                <Text style={s.ledState}>{on ? 'In use' : owned ? 'Owned' : `${price} G`}</Text>
-              </Press>
-            );
-          })}
-        </View>
-        <Text style={ts.small}>A colour you bought stays yours.</Text>
-      </Card>
+      <Text style={ts.title} accessibilityRole="header">Spend your gold</Text>
+      <Text style={ts.body}>Earned with quests, bosses and perfect weeks.</Text>
+
+      <View style={s.list}>
+        {ITEMS.map(i => (
+          <Row key={i.item} art={<Dots art={ITEM_ART[i.item]} height={40} unlit={false} />} title={i.name} text={i.stop(game) || i.says(game)} right={price(i.item, i.name, i.stop(game))} />
+        ))}
+      </View>
+
+      <Head title="Companions" />
+      <Text style={ts.body}>One of them can walk with you on the board.</Text>
+      {PETS.map(p => (
+        <Row
+          key={p}
+          art={<Dots art={PET_ART[p]} height={34} unlit={false} />}
+          title={cap(p)}
+          text={PET_SAYS[p]}
+          right={mine(p) ? <Chip label={pet === p ? 'With you' : 'Call'} role="checkbox" a11y={`${cap(p)} walks with you`} on={pet === p} onPress={() => onPet(pet === p ? '' : p)} /> : price(p, `the ${p}`)}
+        />
+      ))}
+
+      <Head title="Light colour" />
+      <View style={s.leds} accessibilityRole="radiogroup">
+        {LEDS.map(l => {
+          const own = mine(l), on = l === led, cost = l === 'amber' ? 0 : PRICES[l], [ink, deep] = LED_INK[l];
+          return (
+            <Press
+              key={l}
+              onPress={() => (own ? onLed(l) : onBuy(l as Item))}
+              disabled={!own && game.gold < cost}
+              style={[s.led, !own && game.gold < cost && s.dim]}
+              scale={0.9}
+              accessibilityRole="radio"
+              aria-checked={on}
+              accessibilityLabel={`${cap(l)}${own ? '' : `, buy for ${cost} gold`}`}
+            >
+              <View style={[s.bulb, { backgroundColor: own ? ink : deep, boxShadow: on ? `0 0 24px ${alpha(ink, 0.75)}` : 'none' }, on && s.bulbOn]} />
+              <Text style={ts.label}>{cap(l)}</Text>
+              <Text style={[ts.small, !own && s.gold]}>{on ? 'On' : own ? 'Yours' : cost}</Text>
+            </Press>
+          );
+        })}
+      </View>
     </Screen>
   );
 }
 
-type WareProps = { art: string; name: string; note: string; price: number; gold: number; full: boolean; onBuy: () => void };
-function Ware({ art, name, note, price, gold, full, onBuy }: WareProps) {
-  const off = full || gold < price;
-  return (
-    <Card style={s.ware}>
-      <View style={s.art}>
-        <Sprite name={art} size={44} />
-      </View>
-      <View style={[s.grow, s.wareText]}>
-        <Text style={ts.name}>{name}</Text>
-        <Text style={ts.small}>{note}</Text>
-      </View>
-      <Press
-        onPress={onBuy}
-        disabled={off}
-        scale={0.92}
-        style={[s.price, off && s.dim]}
-        accessibilityRole="button"
-        accessibilityLabel={full ? `${name}, full` : `Buy ${name.toLowerCase()} for ${price} gold`}
-      >
-        {!full && <Coin size={12} />}
-        <Text style={s.priceText}>{full ? 'Full' : price}</Text>
-      </Press>
-    </Card>
-  );
-}
-
 const makeStyles = () => StyleSheet.create({
-  grow: { flex: 1 },
-  dim: { opacity: 0.4 },
-  purse: { flexDirection: 'row', alignItems: 'center', gap: 14, borderColor: alpha(C.gold, 0.25), boxShadow: `0 10px 36px ${alpha(C.gold, 0.08)}` },
-  gold: { fontFamily: F.dot, fontSize: 38, lineHeight: 42, color: C.gold, textShadowColor: alpha(C.gold, 0.5), textShadowRadius: 12, textShadowOffset: { width: 0, height: 0 } },
-  earn: { textAlign: 'right' },
-  ware: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  art: { padding: 8, borderRadius: 16, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line },
-  wareText: { gap: 3 },
-  price: {
-    minWidth: 70, height: 42, paddingHorizontal: 12, borderRadius: 14, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: C.led, boxShadow: `0 6px 18px ${alpha(C.led, 0.25)}`,
-  },
-  priceText: { fontFamily: F.bold, fontSize: 15, color: C.ledInk },
-  leds: { flexDirection: 'row', gap: 6 },
-  led: { flex: 1, minWidth: 0, alignItems: 'center', gap: 6, paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.raised },
-  swatch: { width: 18, height: 18, borderRadius: 9 },
-  ledName: { fontFamily: F.semi, fontSize: 12, color: C.ink },
-  ledState: { fontFamily: F.medium, fontSize: 11, color: C.ink3 },
+  dim: { opacity: 0.45 },
+  list: { marginTop: 10 },
+  leds: { flexDirection: 'row', marginTop: 8 },
+  led: { flex: 1, alignItems: 'center', gap: 3, paddingVertical: 6 },
+  bulb: { width: 46, height: 46, borderRadius: 23, marginBottom: 8, borderWidth: 3, borderColor: 'transparent' },
+  bulbOn: { borderColor: C.ink },
+  gold: { fontFamily: F.semi, color: C.gold },
 });
 let s = makeStyles();
 onPaint(() => (s = makeStyles()));

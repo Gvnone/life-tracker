@@ -2,19 +2,19 @@ import { AccessibilityInfo, Platform } from 'react-native';
 import { LEDS, type Stat } from './habits';
 
 export const NATIVE = Platform.OS !== 'web'; // the web has no native animation driver
+if (!NATIVE) document.documentElement.style.colorScheme = 'dark'; // or the browser puts white scrollbars next to all this black
 export type Led = (typeof LEDS)[number];
 
-// The duulga.dev look: a dark instrument panel lit by one amber LED, plus game colours for HP, gold, stats and ranks.
+// The LED board makes the light, so everything around it is plain: black like the panel's own frame, and warm greys.
 // `led`, `ledDeep` and `ledInk` change with the LED colour bought in the shop (see `paint`).
 export const C = {
-  bg: '#07080a', card: '#0e1115', raised: '#151a20', line: 'rgba(255,255,255,0.07)', line2: 'rgba(255,255,255,0.14)',
-  ink: '#eef0f3', ink2: '#a3a9b2', ink3: '#868d97', off: '#1b2027',
+  bg: '#000000', sheet: '#100f0d', raised: '#1c1a17', line: '#25221e', line2: '#3b3731',
+  ink: '#f4efe6', ink2: '#a8a196', ink3: '#857e73', off: '#1a1815',
   led: '#ffb547', ledDeep: '#a86c1c', ledInk: '#1d1404', hp: '#ff4d6d', gold: '#ffd24a',
 };
-// Hubot Sans and Mona Sans (GitHub's, as on duulga.dev) for words; Doto's dot-matrix digits for the numbers.
+// Mona Sans (GitHub's, as on duulga.dev) for words; Doto's dot-matrix digits for the numbers that count.
 export const F = {
-  title: 'HubotSans_800ExtraBold', head: 'HubotSans_700Bold', body: 'MonaSans_400Regular', medium: 'MonaSans_500Medium',
-  semi: 'MonaSans_600SemiBold', bold: 'MonaSans_700Bold', dot: 'Doto_900Black',
+  body: 'MonaSans_400Regular', medium: 'MonaSans_500Medium', semi: 'MonaSans_600SemiBold', bold: 'MonaSans_700Bold', title: 'MonaSans_800ExtraBold', dot: 'Doto_900Black',
 };
 export const STAT_INK: Record<Stat, string> = { STR: '#ff8a3d', AGI: '#46d483', VIT: '#2dd4bf', INT: '#4aa8ff', WIS: '#b48cff' };
 export const STAT_HINT: Record<Stat, string> = {
@@ -34,9 +34,10 @@ export const LED_INK: Record<Led, [string, string, string]> = {
 export const alpha = (hex: string, a: number) => `rgba(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(',')},${a})`;
 export const glow = (a: number) => alpha(C.led, a);
 
-// Reduced motion: no shakes, floats, bursts or slides.
+// Reduced motion: the board shows still pictures, and nothing shakes, floats or slides.
 export const motion = { calm: false };
 AccessibilityInfo.isReduceMotionEnabled?.().then(on => (motion.calm = on)).catch(() => {});
+AccessibilityInfo.addEventListener?.('reduceMotionChanged', on => (motion.calm = on));
 
 // A new LED colour repaints the app: the colours change, then every file makes its styles again for the next render.
 const restylers: (() => void)[] = [];

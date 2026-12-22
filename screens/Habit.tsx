@@ -1,0 +1,198 @@
+import { useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native';
+import { LedIcon } from '../board';
+import {
+  addDays, countOn, type Draft, EVERY_DAY, type Game, type Habit, history, isDue, isPaused, rate, span, STAT_KEYS, STATS, type Stat, weekday,
+} from '../habits';
+import { guess, PICKS } from '../presets';
+import { C, F, glow, onPaint, STAT_HINT, STAT_INK } from '../theme';
+import { Button, Chip, dateText, Days, DAY_NAMES, Field, plural, RoundButton, Sheet, ts } from '../ui';
+import { schedule } from './Habits';
+
+type Props = {
+  habit: Habit; game: Game; today: string; onDay: (day: string) => void; onEdit: () => void; onPause: () => void; onClose: () => void;
+};
+
+// One habit: its month, its numbers and what you can do with it.
+export function HabitSheet({ habit: h, game, today, onDay, onEdit, onPause, onClose }: Props) {
+  const [month, setMonth] = useState(today.slice(0, 7)), { streak, best } = game.of[h.id], paused = isPaused(h, today);
+  const share = rate(history([h], addDays(today, -30), 30)), first = `${month}-01`;
+  const turn = (by: number) => setMonth(addDays(first, by > 0 ? 31 : -1).slice(0, 7));
+  const days = span(first, 31).filter(d => d.startsWith(month));
+  const facts: [value: string, label: string][] = [
+    [String(streak), 'day streak'], [String(best), 'best streak'], [share === null ? '–' : `${share}%`, 'last 30 days'], [String(h.done.length), h.done.length === 1 ? 'time done' : 'times done'],
+  ];
+  return (
+    <Sheet
+      title={h.name}
+      onClose={onClose}
+      left={<LedIcon name={h.icon ?? guess(h.name).icon} color={STAT_INK[h.stat]} size={40} unlit={false} />}
+      right={<RoundButton icon="pencil" label={`Edit ${h.name}`} onPress={onEdit} />}
+    >
+      {() => (
+        <>
+          <Text style={ts.body}>
+            {paused ? 'Paused. Your streak waits until you resume it.' : `${schedule(h)}. Trains ${STATS[h.stat].toLowerCase()}.`}
+            {(h.goal ?? 1) > 1 && ` The goal is ${h.goal!.toLocaleString('en-GB')}${h.unit ? ` ${h.unit}` : ''} a day.`}
+          </Text>
+          <View style={s.facts}>
+            {facts.map(([value, label]) => (
+              <View key={label} style={s.fact} accessible accessibilityLabel={`${value} ${label}`}>
+                <Text style={ts.number}>{value}</Text>
+                <Text style={[ts.small, s.center]}>{label}</Text>
+              </View>
+            ))}
+          </View>
+
+          <View style={s.monthHead}>
+            <RoundButton icon="chevron-back" label="Month before" onPress={() => turn(-1)} />
+            <Text style={ts.name}>{dateText(first, { month: 'long', year: 'numeric' })}</Text>
+            <RoundButton icon="chevron-forward" label="Month after" onPress={() => turn(1)} disabled={month >= today.slice(0, 7)} />
+          </View>
+          <View style={s.grid}>
+            {DAY_NAMES.map(n => <Text key={n} style={[ts.small, s.cell, s.center]} aria-hidden>{n[0]}</Text>)}
+            {Array.from({ length: weekday(first) }, (_, i) => <View key={i} style={s.cell} />)}
+            {days.map(d => {
+              const on = h.done.includes(d), some = !on && countOn(h, d) > 0, due = isDue(h, d) && d >= h.created, later = d > today;
+              return (
+                <Pressable
+                  key={d}
+                  onPress={() => onDay(d)}
+                  disabled={later}
+                  style={s.cell}
+                  accessibilityRole="checkbox"
+                  aria-checked={on ? true : some ? 'mixed' : false}
+                  accessibilityLabel={dateText(d)}
+                >
+                  <View style={[s.lamp, due && !later && s.lampDue, some && s.lampSome, on && s.lampOn, d === today && !on && s.lampToday]}>
+                    <Text style={[s.date, (later || !due) && { color: C.ink3 }, later && s.faint, on && { color: C.ledInk }]}>{Number(d.slice(8))}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={[ts.small, s.center]}>Tap a day to fix it.</Text>
+          <Button kind="ghost" icon={paused ? 'play' : 'pause'} label={paused ? 'Resume' : 'Pause for a while'} onPress={onPause} style={s.pause} />
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+type EditorProps = {
+  habit?: Habit; first: boolean; last: boolean; onSave: (draft: Draft) => void; onMove: (by: number) => void; onRemove: () => void; onClose: () => void;
+};
+// Makes a habit or changes one. The icon and the stat follow the name until you pick them yourself.
+export function Editor({ habit, first, last, onSave, onMove, onRemove, onClose }: EditorProps) {
+  const [name, setName] = useState(habit?.name ?? ''), field = useRef<TextInputInstance>(null), hint = guess(name);
+  const [icon, setIcon] = useState(habit && (habit.icon ?? guess(habit.name).icon)), [stat, setStat] = useState<Stat | undefined>(habit?.stat);
+  const [days, setDays] = useState(habit?.days ?? EVERY_DAY), [goal, setGoal] = useState(habit?.goal ? String(habit.goal) : ''), [unit, setUnit] = useState(habit?.unit ?? '');
+  const [counted, setCounted] = useState(!!habit?.goal), number = Math.floor(Number(goal.replace(/\D/g, '')));
+  const mine = icon ?? hint.icon, trains = stat ?? hint.stat, ready = !!name.trim() && (!counted || (number > 1 && number <= 1_000_000));
+  const save = (close: () => void) => {
+    if (!ready) return;
+    onSave({ name: name.trim(), stat: trains, icon: mine, days, goal: counted ? number : undefined, unit: (counted && unit.trim()) || undefined });
+    close();
+  };
+  return (
+    <Sheet title={habit ? 'Edit habit' : 'New habit'} onClose={onClose} onOpen={() => !habit && field.current?.focus()} left={<LedIcon name={mine} color={STAT_INK[trains]} size={40} />}>
+      {close => (
+        <View style={s.form}>
+          <TextInput
+            ref={field}
+            style={ts.input}
+            value={name}
+            onChangeText={setName}
+            onSubmitEditing={() => save(close)}
+            placeholder="What do you want to keep doing?"
+            placeholderTextColor={C.ink3}
+            maxLength={40}
+            returnKeyType="done"
+            accessibilityLabel="Name"
+          />
+
+          <Field label="Which days?">
+            <Days days={days} onChange={setDays} />
+          </Field>
+
+          <Field label="How is it done?">
+            <View style={s.chips} accessibilityRole="radiogroup">
+              <Chip label="Once" on={!counted} onPress={() => setCounted(false)} style={s.grow} />
+              <Chip label="Counting up" on={counted} onPress={() => setCounted(true)} style={s.grow} />
+            </View>
+            {counted && (
+              <View style={s.pair}>
+                <TextInput style={[ts.input, s.goal]} value={goal} onChangeText={setGoal} placeholder="8" placeholderTextColor={C.ink3} keyboardType="number-pad" maxLength={7} accessibilityLabel="Goal a day" />
+                <TextInput style={[ts.input, s.unit]} value={unit} onChangeText={setUnit} placeholder="glasses, pages, minutes" placeholderTextColor={C.ink3} maxLength={12} autoCapitalize="none" accessibilityLabel="Of what" />
+              </View>
+            )}
+          </Field>
+
+          <Field label="What does it train?" hint={`${STATS[trains]} suits ${STAT_HINT[trains]}.`}>
+            <View style={s.chips} accessibilityRole="radiogroup">
+              {STAT_KEYS.map(k => <Chip key={k} label={STATS[k]} on={trains === k} tone={STAT_INK[k]} onPress={() => setStat(k)} />)}
+            </View>
+          </Field>
+
+          <Field label="Icon">
+            <View style={s.icons} accessibilityRole="radiogroup">
+              {PICKS.map(k => (
+                <Pressable key={k} onPress={() => setIcon(k)} style={[s.icon, k === mine && s.iconOn]} accessibilityRole="radio" aria-checked={k === mine} accessibilityLabel={k}>
+                  <LedIcon name={k} color={STAT_INK[trains]} size={30} dim={k === mine ? 1 : 0.5} unlit={false} />
+                </Pressable>
+              ))}
+            </View>
+          </Field>
+
+          <Button label={habit ? 'Save' : 'Add habit'} disabled={!ready} onPress={() => save(close)} />
+          {habit && (
+            <View style={s.chips}>
+              <RoundButton icon="arrow-up" label="Move up" disabled={first} onPress={() => onMove(-1)} />
+              <RoundButton icon="arrow-down" label="Move down" disabled={last} onPress={() => onMove(1)} />
+              <Button
+                kind="danger"
+                label="Delete"
+                a11y={`Delete ${habit.name} and its ${plural(habit.done.length, 'tick')}`}
+                onPress={() => {
+                  onRemove();
+                  close();
+                }}
+                style={s.delete}
+              />
+            </View>
+          )}
+        </View>
+      )}
+    </Sheet>
+  );
+}
+
+const makeStyles = () => StyleSheet.create({
+  grow: { flex: 1 },
+  center: { textAlign: 'center' },
+  faint: { opacity: 0.45 },
+  facts: { flexDirection: 'row', marginTop: 20, marginBottom: 18 },
+  fact: { flex: 1, alignItems: 'center', gap: 2 },
+  monthHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 6 },
+  cell: { width: `${100 / 7}%`, alignItems: 'center', justifyContent: 'center', paddingVertical: 2 },
+  lamp: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  lampDue: { backgroundColor: C.raised },
+  lampSome: { borderWidth: 2, borderColor: C.ledDeep },
+  lampOn: { backgroundColor: C.led, boxShadow: `0 0 12px ${glow(0.35)}` },
+  lampToday: { borderWidth: 2, borderColor: C.led },
+  date: { fontFamily: F.semi, fontSize: 15, color: C.ink },
+  pause: { marginTop: 16 },
+
+  form: { gap: 24 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pair: { flexDirection: 'row', gap: 8 },
+  goal: { width: 104 },
+  unit: { flex: 1, minWidth: 0 },
+  icons: { flexDirection: 'row', flexWrap: 'wrap' },
+  icon: { width: `${100 / 6}%`, height: 54, alignItems: 'center', justifyContent: 'center', borderRadius: 16 },
+  iconOn: { backgroundColor: C.raised },
+  delete: { flex: 1, height: 44 },
+});
+let s = makeStyles();
+onPaint(() => (s = makeStyles()));

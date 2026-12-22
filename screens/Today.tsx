@@ -1,227 +1,195 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
-import { currentStreak, type Game, type Habit, HEAL_HP, isDue, KO_XP, MISS_HP, QUEST_GOLD, QUEST_XP, xpToday } from '../habits';
-import { C, F, glow, motion, NATIVE, onPaint } from '../theme';
-import { Bar, Button, Card, Countdown, Float, Head, Icon, Press, Ring, Screen, Sprite, Tag, Term, Title, ts } from '../ui';
+import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import { LedIcon } from '../board';
+import {
+  addDays, countOn, daysBetween, earliest, type Game, type Habit, history, isDue, isPaused, STATS, stepOf, type Tally,
+} from '../habits';
+import { guess } from '../presets';
+import { C, F, onPaint, STAT_INK } from '../theme';
+import { dateText, Float, Icon, Lamp, Press, RoundButton, Row, Screen, Stack, ts, useNow } from '../ui';
 
-type Props = { game: Game; habits: Habit[]; today: string; onTick: (id: string) => void; onAdd: () => void; onEdit: (id: string) => void };
+type Props = {
+  game: Game; habits: Habit[]; today: string; day: string; onDay: (day: string) => void; onCount: (h: Habit, day: string, n: number) => void;
+  onOpen: (id: string) => void; onAdd: () => void;
+};
 
-// What to do today: the daily quest, its habits and this week's boss.
-export function Today({ game, habits, today, onTick, onAdd, onEdit }: Props) {
-  const [y, m, d] = today.split('-').map(Number);
-  const date = new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+// What to do today, or on the past day picked in the strip.
+export function Today({ game, habits, today, day, onDay, onCount, onOpen, onAdd }: Props) {
+  const active = habits.filter(h => h.done.includes(day) || (h.created <= day && !isPaused(h, day))), due = active.filter(h => isDue(h, day)), off = active.filter(h => !isDue(h, day));
+  const row = (h: Habit) => <Line key={h.id + day} habit={h} day={day} today={today} game={game} onCount={n => onCount(h, day, n)} onOpen={() => onOpen(h.id)} />;
   return (
     <Screen>
-      <Title kicker={date} title="Today" right={habits.length > 0 && <Countdown today={today} />} />
-      {habits.length === 0 ? <Welcome onAdd={onAdd} /> : <Quest game={game} habits={habits} today={today} />}
-      {habits.map(h => (
-        <Row key={h.id} habit={h} today={today} rest={game.rested} onTick={() => onTick(h.id)} onEdit={() => onEdit(h.id)} />
-      ))}
-      {habits.length > 0 && <Button kind="ghost" icon="add" label="New habit" onPress={onAdd} />}
-      {game.boss.hp > 0 && <Boss boss={game.boss} bosses={game.bosses} />}
+      <Plates game={game} />
+      <Strip habits={habits} today={today} day={day} onDay={onDay} />
+      <Quest game={game} due={due} today={today} day={day} onDay={onDay} />
+      {[...due, ...off].map(row)}
+      <Press onPress={onAdd} style={s.add} scale={0.98} accessibilityRole="button" accessibilityLabel="New habit">
+        <Icon name="add" size={22} color={C.led} />
+        <Text style={s.addText}>New habit</Text>
+      </Press>
     </Screen>
   );
 }
 
-function Welcome({ onAdd }: { onAdd: () => void }) {
+// The two of you on the board, in words.
+function Plates({ game }: { game: Game }) {
+  const { boss } = game;
   return (
-    <Card style={s.welcome}>
-      <Ring size={104} value={0} max={1} dots={28}>
-        <Text style={s.welcomeLv}>LV 1</Text>
-      </Ring>
-      <Text style={s.welcomeTitle}>Start your first quest</Text>
-      <Text style={[ts.body, s.center]}>
-        Add a habit you want to keep. On the days it's due it joins your daily quest: finish them all to clear it, earn XP and gold, and level up.
-      </Text>
-      <Button icon="add" label="New habit" onPress={onAdd} style={s.wide} />
-    </Card>
-  );
-}
-
-function Quest({ game, habits, today }: { game: Game; habits: Habit[]; today: string }) {
-  const due = habits.filter(h => isDue(h, today));
-  const done = due.filter(h => h.done.includes(today)).length;
-  const last = game.yesterday;
-  const reward = `+${QUEST_XP} XP · +${QUEST_GOLD} G · +${HEAL_HP} HP`;
-  return (
-    <Card lit={game.questToday}>
-      <Head title="Daily quest" right={game.questToday ? 'Cleared' : game.restToday ? 'Rest day' : `${done} of ${due.length} done`} />
-      <View style={s.questRow}>
-        <Ring size={88} value={done} max={due.length} label={game.restToday ? 'Rest day' : `${done} of ${due.length} done`}>
-          <Text style={[s.ringNum, { color: game.questToday ? C.led : C.ink }]}>{game.restToday ? '-' : `${done}/${due.length}`}</Text>
-        </Ring>
-        <View style={[s.grow, s.questText]}>
-          {game.questToday ? (
-            <>
-              <Text style={s.questBig}>Quest cleared</Text>
-              <Text style={[s.questLine, { color: C.led }]}>{reward}</Text>
-            </>
-          ) : game.restToday ? (
-            <>
-              <Text style={s.questBig}>Rest day</Text>
-              <Text style={s.questLine}>Nothing is due today: no quest and no penalty.</Text>
-            </>
-          ) : (
-            <>
-              <Text style={s.questBig}>{due.length - done} to go</Text>
-              <Text style={[s.questLine, { color: C.led }]}>Clear it: {reward}</Text>
-              <Text style={[s.questLine, { color: game.tokens ? C.ink2 : C.hp }]}>
-                {game.tokens
-                  ? 'At midnight: a rest token, no damage'
-                  : `At midnight: -${game.danger} HP${game.danger >= game.hp ? ', knockout' : ''}`}
-              </Text>
-            </>
-          )}
-        </View>
-      </View>
-      {last && (
-        <View style={s.yesterday}>
-          <Term
-            label="Yesterday"
-            value={
-              last.rested ? 'Rest token used'
-              : last.missed ? `${last.missed} missed · -${last.missed * MISS_HP} HP${last.ko ? ` · KO -${KO_XP} XP` : ''}`
-              : 'Cleared'
-            }
-            tone={last.missed && !last.rested ? C.hp : C.ink2}
-          />
-        </View>
-      )}
-    </Card>
-  );
-}
-
-type RowProps = { habit: Habit; today: string; rest: Set<string>; onTick: () => void; onEdit: () => void };
-// One habit of the daily quest. The whole row is the checkbox; holding it opens the editor.
-function Row({ habit, today, rest, onTick, onEdit }: RowProps) {
-  const done = habit.done.includes(today), off = !isDue(habit, today);
-  const worth = xpToday(habit, today, rest), streak = currentStreak(habit.done, today, habit.days, rest);
-  const [pops, setPops] = useState(0);
-  const fill = useRef(new Animated.Value(done ? 1 : 0)).current;
-  useEffect(() => {
-    if (motion.calm) fill.setValue(done ? 1 : 0);
-    else Animated.spring(fill, { toValue: done ? 1 : 0, speed: 18, bounciness: 12, useNativeDriver: NATIVE }).start();
-  }, [done, fill]);
-  return (
-    <Press
-      onPress={() => {
-        if (!done) setPops(n => n + 1);
-        onTick();
-      }}
-      onLongPress={onEdit}
-      delayLongPress={450}
-      style={[s.row, done && s.rowDone]}
-      accessibilityRole="checkbox"
-      aria-checked={done}
-      accessibilityLabel={`${habit.name}${off ? ', day off' : ''}, ${worth} XP`}
-      accessibilityHint="Hold to edit"
-    >
-      <View style={[s.check, done && s.checkOn]}>
-        <Animated.View style={[s.checkFill, { opacity: fill, transform: [{ scale: fill }] }]}>
-          <Icon name="checkmark-sharp" size={24} color={C.ledInk} />
-        </Animated.View>
-      </View>
+    <View style={s.plates}>
       <View style={s.grow}>
-        <Text style={[ts.name, off && !done && s.nameOff, done && s.nameDone]} numberOfLines={1}>{habit.name}</Text>
-        <View style={s.meta}>
-          <Tag stat={habit.stat} />
-          {off ? (
-            <Text style={s.metaText}>Day off</Text>
-          ) : streak > 0 ? (
-            <>
-              <Icon name="flame" size={13} color="#ff8a3d" />
-              <Text style={s.metaText}>{streak}-day streak</Text>
-            </>
-          ) : (
-            <Text style={s.metaText}>No streak yet</Text>
-          )}
-        </View>
+        <Text style={ts.label}>Level {game.level}{game.class ? ` ${game.class}` : ''}</Text>
+        <Text style={ts.small}>{game.hp} of {game.max} HP</Text>
+        <Text style={ts.small}>{game.next - game.into} XP to go</Text>
       </View>
-      <Text style={[s.worth, done && s.worthDone]}>+{worth} XP</Text>
-      {pops > 0 && <Float key={pops} text={`+${worth} XP`} color={C.led} style={s.floatTick} />}
-    </Press>
+      <View style={[s.grow, s.right]}>
+        <Text style={ts.label}>{boss.max ? boss.name : 'No boss yet'}</Text>
+        {boss.max > 0 && !boss.won ? (
+          <>
+            <Text style={ts.small}>{boss.hp} of {boss.max} HP</Text>
+            <Text style={ts.small}>Weak to <Text style={{ color: STAT_INK[boss.weak], fontFamily: F.semi }}>{STATS[boss.weak].toLowerCase()}</Text></Text>
+          </>
+        ) : (
+          <>
+            {boss.won && <Text style={ts.small}>Beaten</Text>}
+            <Text style={ts.small}>Next one on Monday</Text>
+          </>
+        )}
+      </View>
+    </View>
   );
 }
 
-function Boss({ boss, bosses }: { boss: Game['boss']; bosses: number }) {
-  const shake = useRef(new Animated.Value(0)).current;
-  const hits = useRef(boss.hits);
-  const [pops, setPops] = useState(0);
-  useEffect(() => {
-    if (boss.hits > hits.current && !motion.calm) {
-      setPops(n => n + 1);
-      shake.setValue(0);
-      Animated.timing(shake, { toValue: 1, duration: 420, easing: Easing.linear, useNativeDriver: NATIVE }).start();
-    }
-    hits.current = boss.hits;
-  }, [boss.hits, shake]);
-  const x = shake.interpolate({ inputRange: [0, 0.2, 0.4, 0.6, 0.8, 1], outputRange: [0, -7, 7, -4, 3, 0] });
-  const left = boss.hp - boss.hits;
+// The last weeks, a column of LEDs a day. Pick one to fill in what you forgot.
+function Strip({ habits, today, day, onDay }: { habits: Habit[]; today: string; day: string; onDay: (day: string) => void }) {
+  const [width, setWidth] = useState(0), scroll = useRef<ScrollViewInstance>(null);
+  const old = daysBetween(earliest([today, ...habits.flatMap(h => [h.created, h.done[0] ?? today])]), today) + 1;
+  const days = history(habits, addDays(today, 1 - Math.min(28, Math.max(7, old))), Math.min(28, Math.max(7, old)));
+  const tall = Math.min(46, 10 * Math.max(2, ...days.map(d => d.due)));
+  const label = (d: Tally) => `${d.day === today ? 'Today' : dateText(d.day)}, ${d.due ? `${d.done} of ${d.due} done` : 'nothing due'}`;
   return (
-    <Card lit={boss.won}>
-      <Head title="Weekly boss" right={boss.won ? 'Defeated' : boss.left === 1 ? 'Last day' : `${boss.left} days left`} />
-      <View style={s.bossRow}>
-        <View style={s.arena}>
-          <Animated.View style={{ transform: [{ translateX: x }] }}>
-            <Sprite name={boss.name} size={76} dead={boss.won} />
-          </Animated.View>
-          {boss.won && <Text style={s.stamp}>DEFEATED</Text>}
-          {pops > 0 && <Float key={pops} text="-1 HP" color={C.hp} style={s.floatBoss} />}
+    <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={s.strip}>
+      {width > 0 && (
+        <ScrollView
+          ref={scroll}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentOffset={{ x: (width / 7) * (days.length - 7), y: 0 }} // starts at today; the web needs the scroll below
+          onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
+        >
+          {days.map(d => {
+            const on = d.day === day;
+            return (
+              <Pressable
+                key={d.day}
+                onPress={() => onDay(d.day)}
+                style={[s.day, { width: width / 7 }, on && s.dayOn]}
+                accessibilityRole="button"
+                aria-selected={on}
+                accessibilityLabel={label(d)}
+              >
+                <Stack due={d.due} done={d.done} height={tall} />
+                <Text style={[s.dayText, on && { color: C.ink }]}>{d.day === today ? 'Today' : dateText(d.day, { weekday: 'short' })}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+function Quest({ game, due, today, day, onDay }: { game: Game; due: Habit[]; today: string; day: string; onDay: (day: string) => void }) {
+  const now = useNow();
+  if (day !== today) {
+    return (
+      <View style={s.quest}>
+        <View style={s.questTop}>
+          <Text style={[ts.title, s.grow]} accessibilityRole="header">{day === addDays(today, -1) ? 'Yesterday' : dateText(day, { weekday: 'long', day: 'numeric', month: 'short' })}</Text>
+          <Press onPress={() => onDay(today)} style={s.back} accessibilityRole="button" accessibilityLabel="Back to today">
+            <Text style={s.backText}>Back to today</Text>
+          </Press>
         </View>
-        <View style={[s.grow, s.bossInfo]}>
-          <Text style={s.bossName}>{boss.name}</Text>
-          <Bar value={left} max={boss.hp} color={C.hp} height={10} />
-          <Text style={s.bossHp}>{left} / {boss.hp} HP</Text>
-          <Text style={[s.bossReward, { color: C.led }]}>{boss.won ? 'Won' : 'Reward'} +{boss.reward} XP · +{boss.gold} G</Text>
-        </View>
+        <Text style={ts.body}>Tick what you did but forgot to mark. It counts as if you had done it that day.</Text>
       </View>
-      <Text style={ts.small}>{boss.won ? 'A new boss comes on Monday.' : 'Every tick this week hits it once.'} {bosses} defeated so far.</Text>
-    </Card>
+    );
+  }
+  const [y, m, d] = today.split('-').map(Number), minutes = Math.max(0, Math.ceil((new Date(y, m - 1, d + 1).getTime() - now.getTime()) / 60_000));
+  const time = minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
+  const evening = now.getHours() >= 18, { xp, gold, hp } = game.reward, prize = `${xp} XP, ${gold} gold and ${hp} HP`;
+  return (
+    <View style={s.quest}>
+      <View style={s.questTop}>
+        <Text style={[ts.title, s.grow]} accessibilityRole="header">{game.restToday ? 'Rest day' : game.left ? `${game.left} to go` : 'Quest cleared'}</Text>
+        {game.left > 0 && <Text style={ts.small}>{time} left</Text>}
+      </View>
+      {game.restToday ? <Text style={ts.body}>Nothing is due. Anything you tick anyway still earns XP.</Text>
+        : !game.left ? <Text style={ts.body}>Worth {prize}. The next one starts in {time}.</Text>
+        : evening && game.danger ? <Text style={[ts.body, { color: C.hp }]}>What you leave undone costs {game.danger} HP at midnight.</Text>
+        : evening && game.tokens ? <Text style={ts.body}>Your rest token covers what you leave undone tonight.</Text>
+        : <Text style={ts.body}>{due.length === 1 ? 'Do it' : 'Finish them all'} for {prize}.</Text>}
+    </View>
+  );
+}
+
+type LineProps = { habit: Habit; day: string; today: string; game: Game; onCount: (n: number) => void; onOpen: () => void };
+function Line({ habit: h, day, today, game, onCount, onOpen }: LineProps) {
+  const goal = h.goal ?? 1, value = countOn(h, day), on = h.done.includes(day), { streak, worth } = game.of[h.id], here = day === today;
+  const [xp, setXp] = useState(0), was = useRef(on);
+  useEffect(() => {
+    if (on && !was.current && here) setXp(n => n + 1);
+    was.current = on;
+  }, [on, here]);
+  const facts = [
+    goal > 1 && `${value.toLocaleString('en-GB')} of ${goal.toLocaleString('en-GB')}${h.unit ? ` ${h.unit}` : ''}`,
+    !isDue(h, day) && 'Day off',
+    here && (streak > 1 ? `${streak}-day streak` : goal > 1 || !isDue(h, day) ? '' : streak ? 'Streak started' : 'Starts a streak'),
+  ].filter(Boolean).join(', ');
+  const boost = here && isDue(h, day) && !on && h.stat === game.boss.weak && game.boss.max > 0 && !game.boss.won;
+  return (
+    <Row
+      art={<LedIcon name={h.icon ?? guess(h.name).icon} color={STAT_INK[h.stat]} size={38} dim={on ? 1 : 0.5} unlit={false} />}
+      title={h.name}
+      text={boost ? <>{facts}{facts && ', '}<Text style={{ color: STAT_INK[h.stat] }}>{'double\u00a0damage'}</Text></> : facts}
+      quiet={!isDue(h, day) && !on}
+      onPress={onOpen}
+      label={`${h.name}. ${facts}${boost ? ', double damage' : ''}. Open`}
+      right={
+        <>
+          {goal > 1 && value > 0 && <RoundButton icon="remove" label={`Take ${stepOf(goal)} off ${h.name}`} onPress={() => onCount(Math.max(0, value - stepOf(goal)))} />}
+          <View>
+            <Lamp
+              on={on}
+              value={value}
+              goal={goal}
+              label={goal > 1 ? `${h.name}, ${value} of ${goal}. ${on ? 'Clear' : `Add ${stepOf(goal)}`}` : h.name}
+              onPress={() => onCount(on ? 0 : goal > 1 ? Math.min(goal, value + stepOf(goal)) : 1)}
+            />
+            {xp > 0 && <Float key={xp} text={`+${worth} XP`} style={s.xp} />}
+          </View>
+        </>
+      }
+    />
   );
 }
 
 const makeStyles = () => StyleSheet.create({
   grow: { flex: 1 },
-  center: { textAlign: 'center' },
-  wide: { alignSelf: 'stretch' },
-  welcome: { alignItems: 'center', paddingVertical: 26, gap: 12 },
-  welcomeLv: { fontFamily: F.dot, fontSize: 22, color: C.ink2 },
-  welcomeTitle: { fontFamily: F.title, fontSize: 22, color: C.ink, textAlign: 'center' },
+  right: { alignItems: 'flex-end' },
+  plates: { flexDirection: 'row', gap: 16 },
 
-  questRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  ringNum: { fontFamily: F.dot, fontSize: 24, lineHeight: 28 },
-  questText: { gap: 4 },
-  questBig: { fontFamily: F.head, fontSize: 22, color: C.ink },
-  questLine: { fontFamily: F.medium, fontSize: 13, lineHeight: 18, color: C.ink2 },
-  yesterday: { borderTopWidth: 1, borderColor: C.line, paddingTop: 12 },
+  strip: { marginTop: 18, marginHorizontal: -6 },
+  day: { alignItems: 'center', paddingTop: 10, paddingBottom: 8, gap: 8, borderRadius: 16 },
+  dayOn: { backgroundColor: C.raised },
+  dayText: { fontFamily: F.medium, fontSize: 13, lineHeight: 17, color: C.ink3 },
 
-  row: {
-    flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 72, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 20,
-    backgroundColor: C.card, borderWidth: 1, borderColor: C.line,
-  },
-  rowDone: { borderColor: glow(0.3), backgroundImage: `linear-gradient(90deg, ${glow(0.1)} 0%, ${glow(0)} 70%)` },
-  check: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: C.line2, alignItems: 'center', justifyContent: 'center' },
-  checkOn: { borderColor: C.led, boxShadow: `0 0 16px ${glow(0.45)}` },
-  checkFill: { ...StyleSheet.absoluteFill, margin: -2, borderRadius: 22, backgroundColor: C.led, alignItems: 'center', justifyContent: 'center' },
-  nameOff: { color: C.ink2 },
-  nameDone: { color: C.ink2 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 5 },
-  metaText: { fontFamily: F.medium, fontSize: 13, color: C.ink3 },
-  worth: { fontFamily: F.bold, fontSize: 14, color: C.led },
-  worthDone: { color: C.ink3 },
-  floatTick: { top: -14, right: 12, width: 110, alignItems: 'flex-end' },
+  quest: { marginTop: 20, marginBottom: 8, gap: 4 },
+  questTop: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
+  back: { height: 44, justifyContent: 'center', paddingLeft: 12 },
+  backText: { fontFamily: F.bold, fontSize: 15, color: C.led },
 
-  bossRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  arena: { padding: 10, borderRadius: 18, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line },
-  bossInfo: { gap: 7 },
-  bossName: { fontFamily: F.head, fontSize: 19, color: C.ink },
-  bossHp: { fontFamily: F.semi, fontSize: 13, color: C.ink2 },
-  bossReward: { fontFamily: F.semi, fontSize: 13 },
-  stamp: {
-    position: 'absolute', top: 38, left: -4, right: -4, paddingVertical: 3, textAlign: 'center', fontFamily: F.bold, fontSize: 11, letterSpacing: 1.5,
-    color: C.hp, borderWidth: 1.5, borderColor: C.hp, borderRadius: 8, backgroundColor: 'rgba(7,8,10,0.88)', transform: [{ rotate: '-10deg' }],
-  },
-  floatBoss: { top: -8, left: -12, right: -12, alignItems: 'center' },
+  xp: { right: 64, top: 18, width: 90, alignItems: 'flex-end' },
+  add: { flexDirection: 'row', alignItems: 'center', gap: 25, height: 66, paddingLeft: 11 },
+  addText: { fontFamily: F.semi, fontSize: 16.5, color: C.led },
 });
 let s = makeStyles();
 onPaint(() => (s = makeStyles()));
