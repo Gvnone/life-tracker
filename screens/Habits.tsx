@@ -5,8 +5,9 @@ import { guess } from '../presets';
 import { C, F, onPaint, STAT_INK } from '../theme';
 import { Button, dateText, DAY_NAMES, Head, Row, Screen, Stack, ts } from '../ui';
 
-export const schedule = (h: Pick<Habit, 'days'>) =>
-  !h.days || h.days.length === 7 ? 'Every day'
+export const schedule = (h: Pick<Habit, 'days' | 'times'>) =>
+  h.times ? `${['Once', 'Twice'][h.times - 1] ?? `${h.times} times`} a week`
+  : !h.days || h.days.length === 7 ? 'Every day'
   : h.days.join() === '0,1,2,3,4' ? 'Weekdays'
   : h.days.join() === '5,6' ? 'Weekends'
   : h.days.map(d => DAY_NAMES[d].slice(0, 3)).join(' ');
@@ -16,7 +17,9 @@ type Props = { game: Game; habits: Habit[]; today: string; probe: Tally | null; 
 // How it is going: your days on the board, the last month, the days of the week, and every habit.
 export function Habits({ game, habits, today, probe, onOpen, onAdd }: Props) {
   const ended = history(habits, addDays(today, -84), 84), month = rate(ended.slice(-30)), before = rate(ended.slice(-60, -30));
-  const week = DAY_NAMES.map((name, i) => ({ name, share: rate(ended.filter(d => weekday(d.day) === i)) }));
+  // Habits for any day of the week stay out of this: their misses always fall at the end of a week.
+  const fixed = history(habits.filter(h => !h.times), addDays(today, -84), 84);
+  const week = DAY_NAMES.map((name, i) => ({ name, share: rate(fixed.filter(d => weekday(d.day) === i)) }));
   const known = week.filter((d): d is { name: string; share: number } => d.share !== null).sort((a, b) => b.share - a.share);
   const best = known[0], worst = known[known.length - 1];
   const list = (paused: boolean) => habits.filter(h => isPaused(h, today) === paused).map(h => <Line key={h.id} habit={h} game={game} today={today} onOpen={() => onOpen(h.id)} />);

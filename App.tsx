@@ -252,7 +252,7 @@ function Tracker() {
     const id = Date.now().toString(36);
     setHabits(hs => [...hs, ...drafts.map((d, i) => create(d, `${id}${i}`, today))]);
   };
-  const start = (picked: Preset[]) => add(picked.map(p => ({ name: p.name, ...guess(p.name), days: p.days ?? EVERY_DAY, goal: p.goal, unit: p.unit })));
+  const start = (picked: Preset[]) => add(picked.map(p => ({ name: p.name, ...guess(p.name), days: p.days ?? EVERY_DAY, times: p.times, goal: p.goal, unit: p.unit })));
   const move = (id: string, by: number) =>
     setHabits(hs => {
       const i = hs.findIndex(h => h.id === id), j = i + by;

@@ -2,6 +2,7 @@
 export const STATS = { STR: 'Strength', AGI: 'Agility', VIT: 'Vitality', INT: 'Intelligence', WIS: 'Wisdom' } as const;
 export type Stat = keyof typeof STATS;
 export const STAT_KEYS = Object.keys(STATS) as Stat[];
+type Plan = { days?: number[]; times?: number };
 export type Habit = {
   id: string;
   name: string;
@@ -12,7 +13,9 @@ export type Habit = {
   // The weekdays it is due, Monday = 0; without them it is due every day. `was` keeps the lists from before a change,
   // each until (not on) its `to`, so changing the days never re-scores the past.
   days?: number[];
-  was?: { to: string; days?: number[] }[];
+  // Or a number of times a week, 1 to 6, on whichever days suit you.
+  times?: number;
+  was?: ({ to: string } & Plan)[];
   // Breaks: not due from `from` until (not on) `to`, or until you resume it.
   paused?: { from: string; to?: string }[];
   // A counted habit ("8 glasses") is done on the days its count reached the goal.
@@ -34,12 +37,24 @@ export const earliest = (days: string[]) => days.reduce((a, b) => (b < a ? b : a
 export const isDay = (v: unknown): v is string =>
   typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v)) && toKey(Date.parse(v)) === v;
 
-const planOn = (h: Habit, day: string) => (h.was?.find(w => day < w.to) ?? h).days;
+const planOn = (h: Habit, day: string): Plan => h.was?.find(w => day < w.to) ?? h;
+export const timesOn = (h: Habit, day: string) => planOn(h, day).times;
+export const ticksInWeek = (h: Habit, day: string) => h.done.filter(d => mondayOf(d) === mondayOf(day)).length;
 const fits = (days: number[] | undefined, day: string) => !days || days.includes(weekday(day));
 export const isPaused = (h: Habit, day: string) => !!h.paused?.some(b => b.from <= day && (!b.to || day < b.to));
-export const isDue = (h: Habit, day: string) => fits(planOn(h, day), day) && !isPaused(h, day);
+export function isDue(h: Habit, day: string, done: ReadonlySet<string> = new Set(h.done)) {
+  const { days, times } = planOn(h, day);
+  if (isPaused(h, day)) return false;
+  if (!times) return fits(days, day);
+  // A few times a week: a tick counts until the week has enough of them. A day without one only counts once every day
+  // left is needed. It only looks back, so what you do later never re-scores a day that is over.
+  const before = span(mondayOf(day), weekday(day)), ticks = before.filter(d => done.has(d)).length, left = 7 - weekday(day);
+  if (done.has(day)) return ticks < times;
+  return weekly(times, before.filter(d => h.created <= d && !isPaused(h, d)).length + left) - ticks >= left;
+}
+const weekly = (times: number, days: number) => Math.floor((times * days) / 7); // a week you joined late, or paused in, asks for less
 // Whether a day counts for the quest: from the day the habit was added, and before that only if it was ticked anyway.
-const counts = (h: Habit, done: Set<string>, day: string) => isDue(h, day) && (h.created <= day || done.has(day));
+const counts = (h: Habit, done: Set<string>, day: string) => isDue(h, day, done) && (h.created <= day || done.has(day));
 
 // How much of a day's goal is done; a plain habit is a goal of 1.
 export const countOn = (h: Habit, day: string) => h.counts?.[day] ?? (h.done.includes(day) ? (h.goal ?? 1) : 0);
@@ -60,17 +75,18 @@ export function stepOf(goal: number) {
 }
 
 export const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
-// New weekdays count from today on; the past keeps the days it had.
-export function setDays(h: Habit, days: number[], today: string): Habit {
-  if ((h.days ?? EVERY_DAY).join() === days.join()) return h;
-  const was = h.was ?? [];
-  return { ...h, days, was: was.some(w => w.to === today) ? was : [...was, { to: today, ...(h.days && { days: h.days }) }] };
+// New weekdays, or times a week, count from today on; the past keeps the plan it had.
+export function setDays(h: Habit, days: number[], today: string, times?: number): Habit {
+  if ((h.days ?? EVERY_DAY).join() === days.join() && h.times === times) return h;
+  const { times: had, was = [], ...rest } = h, before = { to: today, ...(h.days && { days: h.days }), ...(had && { times: had }) };
+  return { ...rest, days, ...(times && { times }), was: was.some(w => w.to === today) ? was : [...was, before] };
 }
-export type Draft = Pick<Habit, 'name' | 'stat' | 'icon' | 'goal' | 'unit'> & { days: number[] };
+// With `times`, `days` is every day.
+export type Draft = Pick<Habit, 'name' | 'stat' | 'icon' | 'goal' | 'unit' | 'times'> & { days: number[] };
 export const create = ({ days, ...d }: Draft, id: string, today: string): Habit => ({ id, ...d, created: today, done: [], ...(days.length < 7 && { days }) });
 // Changes a habit. A day that is done stays done; a new goal only asks more, or less, of a today that isn't.
-export function edit(h: Habit, { days, ...d }: Draft, today: string): Habit {
-  const next = setDays({ ...h, goal: undefined, unit: undefined, ...d }, days, today);
+export function edit(h: Habit, { days, times, ...d }: Draft, today: string): Habit {
+  const next = setDays({ ...h, goal: undefined, unit: undefined, ...d }, days, today, times);
   return setCount(next, today, h.done.includes(today) ? (next.goal ?? 1) : next.goal ? countOn(h, today) : 0);
 }
 // A paused habit keeps its history, XP and streak, and asks for nothing until you resume it.
@@ -128,7 +144,8 @@ export const HIT = 10; // what a tick takes off the boss, before bonuses
 function arrive(habits: Habit[], from: string) {
   const mon = mondayOf(from), week = span(from, 7 - weekday(from));
   const party = habits.filter(h => h.created <= from && !isPaused(h, from));
-  const max = party.reduce((n, h) => n + HIT * Math.ceil((week.filter(d => fits(planOn(h, from), d)).length * 5) / 7), 0);
+  const asks = ({ days, times }: Plan) => (times ? weekly(times, week.length) : week.filter(d => fits(days, d)).length);
+  const max = party.reduce((n, h) => n + HIT * Math.ceil((asks(planOn(h, from)) * 5) / 7), 0);
   // + 2: the two bosses added later must not change who you were already fighting.
   return { ...BOSSES[(Math.floor(Date.parse(mon) / (7 * DAY)) + 2) % BOSSES.length], max, hp: max, won: false, xp: max, gold: max / 5 };
 }
@@ -258,7 +275,7 @@ export function play(habits: Habit[], today: string, bought: Buy[] = []) {
     }
     if (due.length) safe = Math.max(safe, (calm = hurt ? 0 : calm + 1));
     // A streak only breaks on a due day left undone: days off, breaks and days a rest token covered don't count.
-    for (const l of lines) if (!l.done.has(day) && isDue(l.h, day) && !rested.has(day)) l.run = 0;
+    for (const l of lines) if (!l.done.has(day) && isDue(l.h, day, l.done) && !rested.has(day)) l.run = 0;
     if (day === addDays(today, -1) && due.length) yesterday = { missed, hurt, ko, rested: rested.has(day) };
   }
 
@@ -337,6 +354,7 @@ const parse = (text: string): unknown => {
 };
 const isWeek = (v: unknown): v is number[] => Array.isArray(v) && v.length > 0 && v.every(d => Number.isInteger(d) && d >= 0 && d <= 6);
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isTimes = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 6;
 const tidy = (days: number[]) => [...new Set(days)].sort((a, b) => a - b);
 
 // Reads saved habits, from the phone's storage or a pasted save file, and fills in what older versions didn't save.
@@ -347,10 +365,11 @@ export function parseSave(text: string, today: string): Habit[] | null {
   const habits: Habit[] = [];
   for (const item of list) {
     if (!isObject(item)) return null;
-    const { id, name, stat, icon, created, done, days, was, paused, goal, unit, counts } = item;
+    const { id, name, stat, icon, created, done, days, times, was, paused, goal, unit, counts } = item;
     if (typeof id !== 'string' || !id || typeof name !== 'string' || !name.trim() || !Array.isArray(done) || !done.every(isDay)) return null;
-    if (days !== undefined && !isWeek(days)) return null;
-    if (was !== undefined && !(Array.isArray(was) && was.every(w => isObject(w) && isDay(w.to) && (w.days === undefined || isWeek(w.days))))) return null;
+    const isPlan = (p: Record<string, unknown>) => (p.days === undefined || isWeek(p.days)) && (p.times === undefined || isTimes(p.times));
+    if (!isPlan(item)) return null;
+    if (was !== undefined && !(Array.isArray(was) && was.every(w => isObject(w) && isDay(w.to) && isPlan(w)))) return null;
     if (paused !== undefined && !(Array.isArray(paused) && paused.every(b => isObject(b) && isDay(b.from) && (b.to === undefined || isDay(b.to))))) return null;
     if (goal !== undefined && !(Number.isInteger(goal) && (goal as number) > 1)) return null;
     if (counts !== undefined && !(isObject(counts) && Object.entries(counts).every(([d, n]) => isDay(d) && Number.isFinite(n) && (n as number) >= 0))) return null;
@@ -363,8 +382,9 @@ export function parseSave(text: string, today: string): Habit[] | null {
       done: ticks,
       ...(typeof icon === 'string' && { icon }),
       ...(days !== undefined && { days: tidy(days as number[]) }),
+      ...(times !== undefined && { times: times as number }),
       ...(was !== undefined && {
-        was: (was as NonNullable<Habit['was']>).map(w => ({ to: w.to, ...(w.days && { days: tidy(w.days) }) })).sort((a, b) => (a.to < b.to ? -1 : 1)),
+        was: (was as NonNullable<Habit['was']>).map(w => ({ to: w.to, ...(w.days && { days: tidy(w.days) }), ...(w.times && { times: w.times }) })).sort((a, b) => (a.to < b.to ? -1 : 1)),
       }),
       ...(paused !== undefined && { paused: (paused as NonNullable<Habit['paused']>).map(b => ({ from: b.from, ...(b.to && { to: b.to }) })) }),
       ...(goal !== undefined && { goal: goal as number }),

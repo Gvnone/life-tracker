@@ -87,11 +87,12 @@ export function Editor({ habit, first, last, onSave, onMove, onRemove, onClose }
   const [name, setName] = useState(habit?.name ?? ''), field = useRef<TextInputInstance>(null), hint = guess(name);
   const [icon, setIcon] = useState(habit && (habit.icon ?? guess(habit.name).icon)), [stat, setStat] = useState<Stat | undefined>(habit?.stat);
   const [days, setDays] = useState(habit?.days ?? EVERY_DAY), [goal, setGoal] = useState(habit?.goal ? String(habit.goal) : ''), [unit, setUnit] = useState(habit?.unit ?? '');
+  const [loose, setLoose] = useState(!!habit?.times), [times, setTimes] = useState(habit?.times ?? 3);
   const [counted, setCounted] = useState(!!habit?.goal), number = Math.floor(Number(goal.replace(/\D/g, '')));
   const mine = icon ?? hint.icon, trains = stat ?? hint.stat, ready = !!name.trim() && (!counted || (number > 1 && number <= 1_000_000));
   const save = (close: () => void) => {
     if (!ready) return;
-    onSave({ name: name.trim(), stat: trains, icon: mine, days, goal: counted ? number : undefined, unit: (counted && unit.trim()) || undefined });
+    onSave({ name: name.trim(), stat: trains, icon: mine, days: loose ? EVERY_DAY : days, times: loose ? times : undefined, goal: counted ? number : undefined, unit: (counted && unit.trim()) || undefined });
     close();
   };
   return (
@@ -111,8 +112,16 @@ export function Editor({ habit, first, last, onSave, onMove, onRemove, onClose }
             accessibilityLabel="Name"
           />
 
-          <Field label="Which days?">
-            <Days days={days} onChange={setDays} />
+          <Field label="Which days?" hint={loose ? 'Any days you like. It only costs HP once too few days are left.' : undefined}>
+            <View style={s.chips} accessibilityRole="radiogroup">
+              <Chip label="These days" on={!loose} onPress={() => setLoose(false)} style={s.grow} />
+              <Chip label="Times a week" on={loose} onPress={() => setLoose(true)} style={s.grow} />
+            </View>
+            {loose ? (
+              <View style={s.times} accessibilityRole="radiogroup">
+                {[1, 2, 3, 4, 5, 6].map(n => <Chip key={n} label={String(n)} on={times === n} a11y={schedule({ times: n })} onPress={() => setTimes(n)} style={s.time} />)}
+              </View>
+            ) : <Days days={days} onChange={setDays} />}
           </Field>
 
           <Field label="How is it done?">
@@ -187,6 +196,8 @@ const makeStyles = () => StyleSheet.create({
   form: { gap: 24 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pair: { flexDirection: 'row', gap: 8 },
+  times: { flexDirection: 'row', gap: 5 },
+  time: { flex: 1, minWidth: 0, paddingHorizontal: 0 },
   goal: { width: 104 },
   unit: { flex: 1, minWidth: 0 },
   icons: { flexDirection: 'row', flexWrap: 'wrap' },

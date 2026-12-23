@@ -122,6 +122,24 @@ eq([play([every], '2026-12-22').xp, play([every], '2026-12-22').hp], [play([fewe
 eq([isDue(fewer, '2026-12-15'), isDue(fewer, '2026-12-22'), isDue(fewer, '2026-12-23')], [true, false, true]);
 eq([fewer.was, setDays(fewer, [0], '2026-12-22').was?.length, setDays(every, [0, 1, 2, 3, 4, 5, 6], '2026-12-22') === every], [[{ to: '2026-12-22' }], 1, true]);
 
+// Three times a week, on any days: it is only due once every day left is needed, and a tick counts until there are three.
+const any = (done: string[], created = mon, times = 3): Habit => ({ ...habit(done, created), times });
+const dueIn = (h: Habit) => span(mon, 7).filter(d => isDue(h, d)).map(d => Number(d.slice(8)));
+eq([dueIn(any([])), dueIn(any([mon])), dueIn(any(span(mon, 2))), dueIn(any(span(mon, 5))), dueIn(any(['2026-12-19']))], [[18, 19, 20], [14, 19, 20], [14, 15, 20], [14, 15, 16], [18, 19, 20]]);
+for (let times = 1; times <= 6; times++) for (let bits = 0; bits < 128; bits++) { // however you spread them, a week asks for exactly that many
+  eq(dueIn(any(span(mon, 7).filter((_, i) => bits & (1 << i)), mon, times)).length, times);
+}
+const trio = play([any(['2026-12-15', '2026-12-16', '2026-12-19'])], '2026-12-20'); // like the same three days on a fixed plan
+eq([trio.hp, trio.quests, trio.perfect, trio.boss.max, trio.boss.won, trio.restToday, trio.of[Object.keys(trio.of)[0]].streak], [100, 3, 1, 30, true, true, 3]);
+eq([play([any([])], '2026-12-17'), play([any([])], '2026-12-18'), play([any([])], '2026-12-21')].map(g => [g.hp, g.danger, g.left]), [[100, 0, 0], [100, 10, 1], [70, 0, 0]]);
+eq(play([any([])], '2026-12-20', [{ item: 'token', day: mon }]).damage, 10); // a rest token covers Friday
+// A week you join late, or pause in, asks for less, and what you do later never changes a day that is over.
+eq([dueIn(any([], '2026-12-18')), dueIn(any([], '2026-12-20')), play([any([], '2026-12-18')], '2026-12-18').boss.max], [[20], [], 10]);
+eq([dueIn(pause(any([mon]), '2026-12-16')), dueIn(resume(pause(any([mon]), '2026-12-15'), '2026-12-19'))], [[14], [14]]);
+// From every day to three times a week on Wednesday: Monday and Tuesday keep counting, one more to go.
+const eased = setDays(habit(span(mon, 2), mon), [0, 1, 2, 3, 4, 5, 6], '2026-12-16', 3);
+eq([eased.was, eased.times, dueIn(eased), setDays(eased, [0], '2026-12-16').times], [[{ to: '2026-12-16' }], 3, [14, 15, 20], undefined]);
+
 // A paused habit asks for nothing and costs nothing; its streak goes on when you resume it.
 const streak = habit(span(mon, 4), mon), resting = pause(streak, '2026-12-18');
 eq([play([resting], '2026-12-30')].map(g => [g.hp, g.restToday, g.left, g.of[streak.id].streak]), [[100, true, 0, 4]]);
@@ -180,7 +198,7 @@ eq([recap(trip, early, '2026-12-16', '2026-12-19')].map(r => [r?.damage, r?.toke
 eq([recap(trip, [], '2026-12-16', '2026-12-17'), recap(trip, [], '2026-12-17', '2026-12-17'), recap(trip, [], '2026-12-21', '2026-12-17'), recap([], [], '2026-12-01', '2026-12-17')], [null, null, null, null]);
 
 // Save files: a round trip keeps everything, older saves get the missing fields, anything else is refused.
-const saved = [mwf, fewer, again, { ...full, icon: 'drop' }, { ...half, id: 'half' }];
+const saved = [mwf, fewer, any([mon]), setDays(eased, MWF, '2026-12-18'), again, { ...full, icon: 'drop' }, { ...half, id: 'half' }];
 eq(parseSave(JSON.stringify({ app: 'life-tracker', habits: saved }), '2026-12-20')?.map(x => Object.entries(x).sort()), saved.map(x => Object.entries(x).sort()));
 eq(parseSave('[{"id":"k1","name":" Gym ","done":["2026-12-17","2026-12-16","2026-12-17"]}]', '2026-12-20'), [
   { id: 'k1', name: 'Gym', stat: 'STR', created: '2026-12-16', done: ['2026-12-16', '2026-12-17'] },
@@ -188,7 +206,7 @@ eq(parseSave('[{"id":"k1","name":" Gym ","done":["2026-12-17","2026-12-16","2026
 eq(parseSave('[{"id":"k2","name":"Read","done":[],"stat":"toString"}]', '2026-12-20'), [{ id: 'k2', name: 'Read', stat: 'STR', created: '2026-12-20', done: [] }]);
 const junk = [
   '', 'hello', '{}', 'null', '[1]', '[null]', '[{"id":"a","name":"x","done":[]},{"id":"a","name":"y","done":[]}]',
-  ...['"done":["2026-13-01"]', '"name":" "', '"days":[7]', '"days":[]', '"goal":1', '"goal":"8"', '"counts":{"x":1}', '"counts":{"2026-12-01":-1}', '"was":[{}]', '"paused":[{"from":"now"}]']
+  ...['"done":["2026-13-01"]', '"name":" "', '"days":[7]', '"days":[]', '"times":0', '"times":7', '"was":[{"to":"2026-12-01","times":"3"}]', '"goal":1', '"goal":"8"', '"counts":{"x":1}', '"counts":{"2026-12-01":-1}', '"was":[{}]', '"paused":[{"from":"now"}]']
     .map(bad => `[{"id":"a","name":"x","done":[],${bad}}]`),
 ];
 eq(junk.map(t => parseSave(t, '2026-12-20')), junk.map(() => null));
@@ -213,6 +231,7 @@ eq([Object.entries(TINY).filter(([, g]) => !/^[0-7]{5}$/.test(g)), Object.entrie
 const wed = '2026-12-16', draft = { name: 'Water', stat: 'VIT' as const, icon: 'drop', days: [0, 1, 2, 3, 4, 5, 6] };
 eq(create(draft, 'w', wed), { id: 'w', name: 'Water', stat: 'VIT', icon: 'drop', created: wed, done: [] });
 eq(create({ ...draft, days: [0, 2] }, 'w', wed).days, [0, 2]);
+eq([create({ ...draft, times: 3 }, 'w', wed)].map(x => [x.days, x.times, edit(x, draft, wed).times, edit(x, { ...draft, times: 3 }, wed).was]), [[undefined, 3, undefined, undefined]]);
 const some = setCount(create({ ...draft, goal: 8 }, 'w', wed), wed, 5);
 eq([some.done, edit(some, { ...draft, goal: 5 }, wed).done, edit(some, { ...draft, goal: 10 }, wed).counts], [[], [wed], { [wed]: 5 }]);
 eq([edit(some, draft, wed).done, countOn(edit(some, draft, wed), wed)], [[], 0]); // counting off: 5 of 8 is not a tick

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { LedIcon } from '../board';
 import {
-  addDays, countOn, daysBetween, earliest, type Game, type Habit, history, isDue, isPaused, STATS, stepOf, type Tally,
+  addDays, countOn, daysBetween, earliest, type Game, type Habit, history, isDue, isPaused, STATS, stepOf, type Tally, ticksInWeek, timesOn,
 } from '../habits';
 import { guess } from '../presets';
 import { C, F, onPaint, STAT_INK } from '../theme';
@@ -15,14 +15,15 @@ type Props = {
 
 // What to do today, or on the past day picked in the strip.
 export function Today({ game, habits, today, day, onDay, onCount, onOpen, onAdd }: Props) {
-  const active = habits.filter(h => h.done.includes(day) || (h.created <= day && !isPaused(h, day))), due = active.filter(h => isDue(h, day)), off = active.filter(h => !isDue(h, day));
+  const active = habits.filter(h => h.done.includes(day) || (h.created <= day && !isPaused(h, day))), due = active.filter(h => isDue(h, day));
+  const off = active.filter(h => !isDue(h, day) && !timesOn(h, day)); // a habit for any day stays put when a tick makes it count
   const row = (h: Habit) => <Line key={h.id + day} habit={h} day={day} today={today} game={game} onCount={n => onCount(h, day, n)} onOpen={() => onOpen(h.id)} />;
   return (
     <Screen>
       <Plates game={game} />
       <Strip habits={habits} today={today} day={day} onDay={onDay} />
       <Quest game={game} due={due} today={today} day={day} onDay={onDay} />
-      {[...due, ...off].map(row)}
+      {[...active.filter(h => !off.includes(h)), ...off].map(row)}
       <Press onPress={onAdd} style={s.add} scale={0.98} accessibilityRole="button" accessibilityLabel="New habit">
         <Icon name="add" size={22} color={C.led} />
         <Text style={s.addText}>New habit</Text>
@@ -134,23 +135,23 @@ function Quest({ game, due, today, day, onDay }: { game: Game; due: Habit[]; tod
 type LineProps = { habit: Habit; day: string; today: string; game: Game; onCount: (n: number) => void; onOpen: () => void };
 function Line({ habit: h, day, today, game, onCount, onOpen }: LineProps) {
   const goal = h.goal ?? 1, value = countOn(h, day), on = h.done.includes(day), { streak, worth } = game.of[h.id], here = day === today;
-  const [xp, setXp] = useState(0), was = useRef(on);
+  const [xp, setXp] = useState(0), was = useRef(on), due = isDue(h, day), times = timesOn(h, day), ticks = ticksInWeek(h, day), open = due || (!!times && ticks < times);
   useEffect(() => {
     if (on && !was.current && here) setXp(n => n + 1);
     was.current = on;
   }, [on, here]);
   const facts = [
     goal > 1 && `${value.toLocaleString('en-GB')} of ${goal.toLocaleString('en-GB')}${h.unit ? ` ${h.unit}` : ''}`,
-    !isDue(h, day) && 'Day off',
-    here && (streak > 1 ? `${streak}-day streak` : goal > 1 || !isDue(h, day) ? '' : streak ? 'Streak started' : 'Starts a streak'),
+    times ? `${ticks} of ${times} this week${due && here && !on ? ', due today' : ''}` : !due && 'Day off',
+    here && (streak > 1 ? `${streak}-day streak` : goal > 1 || times || !due ? '' : streak ? 'Streak started' : 'Starts a streak'),
   ].filter(Boolean).join(', ');
-  const boost = here && isDue(h, day) && !on && h.stat === game.boss.weak && game.boss.max > 0 && !game.boss.won;
+  const boost = here && open && !on && h.stat === game.boss.weak && game.boss.max > 0 && !game.boss.won;
   return (
     <Row
       art={<LedIcon name={h.icon ?? guess(h.name).icon} color={STAT_INK[h.stat]} size={38} dim={on ? 1 : 0.5} unlit={false} />}
       title={h.name}
       text={boost ? <>{facts}{facts && ', '}<Text style={{ color: STAT_INK[h.stat] }}>{'double\u00a0damage'}</Text></> : facts}
-      quiet={!isDue(h, day) && !on}
+      quiet={!open && !on}
       onPress={onOpen}
       label={`${h.name}. ${facts}${boost ? ', double damage' : ''}. Open`}
       right={

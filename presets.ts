@@ -39,10 +39,10 @@ export const PICKS: IconArt[] = [
   'brush', 'calm', 'phone', 'home', 'coin', 'flame',
 ];
 
-export type Preset = { name: string; days?: number[]; goal?: number; unit?: string };
+export type Preset = { name: string; days?: number[]; times?: number; goal?: number; unit?: string };
 export const PRESETS: Preset[] = [
   { name: 'Drink water', goal: 8, unit: 'glasses' },
-  { name: 'Work out', days: [0, 2, 4] },
+  { name: 'Work out', times: 3 },
   { name: 'Read 10 pages' },
   { name: 'Go for a walk' },
   { name: 'Sleep before midnight' },
