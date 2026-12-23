@@ -39,10 +39,13 @@ export const PICKS: IconArt[] = [
   'brush', 'calm', 'phone', 'home', 'coin', 'flame',
 ];
 
-export type Preset = { name: string; days?: number[]; times?: number; goal?: number; unit?: string };
+// Exercises to pick from until you have your own.
+export const LIFTS = ['Squat', 'Bench press', 'Deadlift', 'Overhead press', 'Barbell row', 'Pull-up', 'Push-up', 'Leg press'];
+
+export type Preset = { name: string; days?: number[]; times?: number; goal?: number; unit?: string; workout?: boolean };
 export const PRESETS: Preset[] = [
   { name: 'Drink water', goal: 8, unit: 'glasses' },
-  { name: 'Work out', times: 3 },
+  { name: 'Work out', times: 3, workout: true },
   { name: 'Read 10 pages' },
   { name: 'Go for a walk' },
   { name: 'Sleep before midnight' },

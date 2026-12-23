@@ -3,6 +3,9 @@ export const STATS = { STR: 'Strength', AGI: 'Agility', VIT: 'Vitality', INT: 'I
 export type Stat = keyof typeof STATS;
 export const STAT_KEYS = Object.keys(STATS) as Stat[];
 type Plan = { days?: number[]; times?: number };
+// One set of an exercise; 0 kg is your own weight.
+export type Lift = { kg: number; reps: number };
+export type Exercise = { name: string; sets: Lift[] };
 export type Habit = {
   id: string;
   name: string;
@@ -22,6 +25,9 @@ export type Habit = {
   goal?: number;
   unit?: string;
   counts?: Record<string, number>;
+  // A workout keeps what you lifted, by day. Turning it into a plain habit leaves the log alone.
+  workout?: boolean;
+  log?: Record<string, Exercise[]>;
 };
 
 const DAY = 86_400_000;
@@ -74,6 +80,33 @@ export function stepOf(goal: number) {
   return unit * [1, 2, 5, 10].find(n => n * unit >= fifth)!;
 }
 
+// Workouts. The sets are saved as you go, and count (as a best, or as last time's numbers) once the day is ticked.
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+export function setLifts(h: Habit, day: string, name: string, sets: Lift[]): Habit {
+  const { [day]: old = [], ...rest } = h.log ?? {}, known = old.some(e => sameName(e.name, name));
+  const now = (known ? old.map(e => (sameName(e.name, name) ? { ...e, sets } : e)) : [...old, { name, sets }]).filter(e => e.sets.length);
+  return { ...h, log: now.length ? { ...rest, [day]: now } : rest };
+}
+// The better of two sets has more weight, or more reps at the same weight.
+export const beats = (a: Lift, b: Lift) => a.kg > b.kg || (a.kg === b.kg && a.reps > b.reps);
+export const topSet = (sets: Lift[]) => sets.reduce((a, b) => (beats(b, a) ? b : a));
+export type Progress = { name: string; best: Lift; days: { day: string; sets: Lift[]; top: Lift; record: boolean }[] };
+// Every exercise of the ticked workouts before `until`, oldest day first. A record beats an earlier day, so a first time is none.
+export function exercises(h: Habit, until = '9999'): Progress[] {
+  const all = new Map<string, Progress>();
+  for (const day of h.done) {
+    if (day >= until) break;
+    for (const { name, sets } of h.log?.[day] ?? []) {
+      const top = topSet(sets), e = all.get(name.toLowerCase()), record = !!e && beats(top, e.best);
+      all.set(name.toLowerCase(), { name, best: !e || record ? top : e.best, days: [...(e?.days ?? []), { day, sets, top, record }] });
+    }
+  }
+  return [...all.values()];
+}
+// Sets in words: "40 kg × 8, 8, 6" or "12, 10 reps".
+export const liftText = (sets: Lift[]) =>
+  sets.map((s, i) => (i && sets[i - 1].kg === s.kg ? `, ${s.reps}` : `${i ? ', ' : ''}${s.kg ? `${s.kg} kg × ` : ''}${s.reps}`)).join('') + (sets.some(s => s.kg) ? '' : ' reps');
+
 export const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 // New weekdays, or times a week, count from today on; the past keeps the plan it had.
 export function setDays(h: Habit, days: number[], today: string, times?: number): Habit {
@@ -82,11 +115,11 @@ export function setDays(h: Habit, days: number[], today: string, times?: number)
   return { ...rest, days, ...(times && { times }), was: was.some(w => w.to === today) ? was : [...was, before] };
 }
 // With `times`, `days` is every day.
-export type Draft = Pick<Habit, 'name' | 'stat' | 'icon' | 'goal' | 'unit' | 'times'> & { days: number[] };
+export type Draft = Pick<Habit, 'name' | 'stat' | 'icon' | 'goal' | 'unit' | 'times' | 'workout'> & { days: number[] };
 export const create = ({ days, ...d }: Draft, id: string, today: string): Habit => ({ id, ...d, created: today, done: [], ...(days.length < 7 && { days }) });
 // Changes a habit. A day that is done stays done; a new goal only asks more, or less, of a today that isn't.
 export function edit(h: Habit, { days, times, ...d }: Draft, today: string): Habit {
-  const next = setDays({ ...h, goal: undefined, unit: undefined, ...d }, days, today, times);
+  const next = setDays({ ...h, goal: undefined, unit: undefined, workout: undefined, ...d }, days, today, times);
   return setCount(next, today, h.done.includes(today) ? (next.goal ?? 1) : next.goal ? countOn(h, today) : 0);
 }
 // A paused habit keeps its history, XP and streak, and asks for nothing until you resume it.
@@ -139,6 +172,7 @@ export const BOSSES: { name: string; weak: Stat }[] = [
   { name: 'Storm Harpy', weak: 'WIS' }, { name: 'Bog Troll', weak: 'INT' }, { name: 'Gloom Eye', weak: 'VIT' }, { name: 'Chest Mimic', weak: 'STR' },
 ];
 export const HIT = 10; // what a tick takes off the boss, before bonuses
+export const RECORD = 2; // a workout with a personal best hits this many times as hard
 // It has 50 HP for every habit due all week, less for one with days off or in your first week. The habits and days it
 // met on arrival set its HP, so adding, pausing or changing a habit mid-week never makes it stronger or weaker.
 function arrive(habits: Habit[], from: string) {
@@ -164,11 +198,11 @@ export const PRICES = {
 export type Item = keyof typeof PRICES;
 export type Buy = { item: Item; day: string };
 
-type Progress = {
+type Score = {
   ticks: number; best: number; quests: number; perfect: number; bosses: number; kinds: number; level: number; trained: number; spent: number; safe: number;
 };
 // Badges, easiest first; the last one earned is your title.
-export const BADGES: { name: string; how: string; goal: number; now: (p: Progress) => number }[] = [
+export const BADGES: { name: string; how: string; goal: number; now: (p: Score) => number }[] = [
   { name: 'First Step', how: 'Finish a habit once', goal: 1, now: p => p.ticks },
   { name: 'Week Warrior', how: 'Reach a 7-day streak', goal: 7, now: p => p.best },
   { name: 'Quest Clearer', how: 'Clear 7 daily quests', goal: 7, now: p => p.quests },
@@ -186,10 +220,12 @@ export const BADGES: { name: string; how: string; goal: number; now: (p: Progres
   { name: 'Legend', how: 'Reach rank S at level 50', goal: 50, now: p => p.level },
 ];
 
+const recordDays = (h: Habit) => new Set(h.log && exercises(h).flatMap(e => e.days.filter(d => d.record).map(d => d.day)));
+
 export function play(habits: Habit[], today: string, bought: Buy[] = []) {
   const first = earliest([today, ...habits.flatMap(h => [h.created, h.done[0] ?? today]), ...bought.map(b => b.day)]);
   const start = earliest([today, ...habits.map(h => h.created)]); // the day of your first habit, when the first boss arrives
-  const lines = habits.map(h => ({ h, done: new Set(h.done), run: 0, best: 0, worth: 0, blow: 0 }));
+  const lines = habits.map(h => ({ h, done: new Set(h.done), records: recordDays(h), run: 0, best: 0, worth: 0, blow: 0 }));
   const stats = { STR: 0, AGI: 0, VIT: 0, INT: 0, WIS: 0 } satisfies Record<Stat, number>;
   const beaten: Record<string, number> = {}, rested = new Set<string>();
   let xp = 0, earned = 0, hp = BASE_HP, max = BASE_HP, quests = 0, perfect = 0, bosses = 0, knockouts = 0, fined = 0, damage = 0, danger = 0;
@@ -232,7 +268,7 @@ export function play(habits: Habit[], today: string, bought: Buy[] = []) {
       l.best = Math.max(l.best, ++l.run);
       stats[l.h.stat]++;
       xp += l.worth;
-      strike(l.blow);
+      strike(l.blow * (l.records.has(day) ? RECORD : 1));
     }
 
     const due = lines.filter(l => counts(l.h, l.done, day)), missed = due.filter(l => !l.done.has(day)).length;
@@ -282,7 +318,7 @@ export function play(habits: Habit[], today: string, bought: Buy[] = []) {
   const { level, into, next } = levelOf(xp), top = topOf(stats), dueToday = habits.filter(h => isDue(h, today));
   const spent = bought.reduce((n, b) => n + PRICES[b.item], 0), best = lines.reduce((n, l) => Math.max(n, l.best), 0);
   const ticks = STAT_KEYS.reduce((n, s) => n + stats[s], 0), trained = STAT_KEYS.filter(s => statLevel(stats[s]) > 0).length;
-  const progress: Progress = { ticks, best, quests, perfect, bosses, kinds: Object.keys(beaten).length, level, trained, spent, safe };
+  const progress: Score = { ticks, best, quests, perfect, bosses, kinds: Object.keys(beaten).length, level, trained, spent, safe };
   return {
     xp, level, into, next, rank: rankOf(level), stats, bonus, tomorrow: bonuses(stats, level), top, class: level >= CLASS_LEVEL ? CLASSES[top] : null,
     quests, perfect, ticks, bosses, beaten, reward: { xp: QUEST_XP, gold: plus(QUEST_GOLD, bonus.WIS), hp: HEAL_HP, week: plus(PERFECT.gold, bonus.WIS) }, badges: BADGES.map(b => Math.min(b.goal, b.now(progress))),
@@ -355,6 +391,10 @@ const parse = (text: string): unknown => {
 const isWeek = (v: unknown): v is number[] => Array.isArray(v) && v.length > 0 && v.every(d => Number.isInteger(d) && d >= 0 && d <= 6);
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isTimes = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 6;
+export const isKg = (n: unknown): n is number => typeof n === 'number' && n >= 0 && n < 10_000;
+export const isReps = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0 && (n as number) < 10_000;
+const isExercise = (v: unknown): v is Exercise =>
+  isObject(v) && typeof v.name === 'string' && !!v.name.trim() && Array.isArray(v.sets) && v.sets.length > 0 && v.sets.every(s => isObject(s) && isKg(s.kg) && isReps(s.reps));
 const tidy = (days: number[]) => [...new Set(days)].sort((a, b) => a - b);
 
 // Reads saved habits, from the phone's storage or a pasted save file, and fills in what older versions didn't save.
@@ -365,7 +405,7 @@ export function parseSave(text: string, today: string): Habit[] | null {
   const habits: Habit[] = [];
   for (const item of list) {
     if (!isObject(item)) return null;
-    const { id, name, stat, icon, created, done, days, times, was, paused, goal, unit, counts } = item;
+    const { id, name, stat, icon, created, done, days, times, was, paused, goal, unit, counts, workout, log } = item;
     if (typeof id !== 'string' || !id || typeof name !== 'string' || !name.trim() || !Array.isArray(done) || !done.every(isDay)) return null;
     const isPlan = (p: Record<string, unknown>) => (p.days === undefined || isWeek(p.days)) && (p.times === undefined || isTimes(p.times));
     if (!isPlan(item)) return null;
@@ -373,6 +413,8 @@ export function parseSave(text: string, today: string): Habit[] | null {
     if (paused !== undefined && !(Array.isArray(paused) && paused.every(b => isObject(b) && isDay(b.from) && (b.to === undefined || isDay(b.to))))) return null;
     if (goal !== undefined && !(Number.isInteger(goal) && (goal as number) > 1)) return null;
     if (counts !== undefined && !(isObject(counts) && Object.entries(counts).every(([d, n]) => isDay(d) && Number.isFinite(n) && (n as number) >= 0))) return null;
+    if (workout !== undefined && typeof workout !== 'boolean') return null;
+    if (log !== undefined && !(isObject(log) && Object.entries(log).every(([d, l]) => isDay(d) && Array.isArray(l) && l.length > 0 && l.every(isExercise)))) return null;
     const ticks: string[] = [...new Set(done)].sort();
     habits.push({
       id,
@@ -390,6 +432,8 @@ export function parseSave(text: string, today: string): Habit[] | null {
       ...(goal !== undefined && { goal: goal as number }),
       ...(typeof unit === 'string' && unit.trim() && { unit: unit.trim().slice(0, 12) }),
       ...(counts !== undefined && { counts: counts as Record<string, number> }),
+      ...(workout !== undefined && { workout: workout as boolean }),
+      ...(log !== undefined && { log: log as Record<string, Exercise[]> }),
     });
   }
   return new Set(habits.map(h => h.id)).size === habits.length ? habits : null;

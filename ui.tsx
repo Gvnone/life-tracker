@@ -188,6 +188,18 @@ export function Stack({ due, done, color = C.led, height }: { due: number; done:
   );
 }
 
+// A number over time: a column of LEDs for each value, lit at its height between the lowest and the highest.
+export function Trend({ values, color, rows = 5, pitch = 7 }: { values: number[]; color: string; rows?: number; pitch?: number }) {
+  const min = Math.min(...values), max = Math.max(...values), row = (v: number) => rows - 1 - (max > min ? Math.round(((v - min) / (max - min)) * (rows - 1)) : 0);
+  const at = (x: number, y: number) => dot(x + 0.5, y + 0.5);
+  return (
+    <Svg width={values.length * pitch} height={rows * pitch} viewBox={`0 0 ${values.length} ${rows}`}>
+      <Path d={values.flatMap((_, x) => Array.from({ length: rows }, (_, y) => at(x, y))).join('')} stroke={C.line} strokeWidth={0.66} strokeLinecap="round" />
+      <Path d={values.map((v, x) => at(x, row(v))).join('')} stroke={color} strokeWidth={0.8} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 const ring = (r: number, from: number, to: number, count: number) =>
   Array.from({ length: to - from }, (_, i) => {
     const a = ((from + i) / count) * 2 * Math.PI - Math.PI / 2;
@@ -336,7 +348,7 @@ export function Toast({ note, top, onClose }: { note: Note; top: number; onClose
         <View style={[s.toastLed, { backgroundColor: note.tone ?? C.led, boxShadow: `0 0 10px ${note.tone ?? C.led}` }]} />
         <View style={s.grow}>
           <Text style={s.toastTitle}>{note.title}</Text>
-          {note.text && <Text style={ts.small}>{note.text}</Text>}
+          {!!note.text && <Text style={ts.small}>{note.text}</Text>}
         </View>
         {note.undo && (
           <Press

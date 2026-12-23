@@ -2,7 +2,7 @@
 import { at, BIG, BOSS_ART, HERO_ART, ICONS, ITEM_ART, PET_ART, TINY, widthOf } from './art.ts';
 import {
   addDays, BADGES, BOSSES, CLASSES, countOn, create, edit, history, isDue, mondayOf, parseBought, parseSave, pause, PETS, play, rankOf, rate, recap, reminders,
-  resume, setCount, setDays, span, statLevel, STAT_KEYS, stepOf, ticksFor, todayKey, toggle, type Buy, type Habit,
+  exercises, liftText, resume, setCount, setDays, setLifts, span, statLevel, STAT_KEYS, stepOf, ticksFor, todayKey, toggle, type Buy, type Habit,
 } from './habits.ts';
 
 const eq = (got: unknown, want: unknown) => {
@@ -140,6 +140,21 @@ eq([dueIn(pause(any([mon]), '2026-12-16')), dueIn(resume(pause(any([mon]), '2026
 const eased = setDays(habit(span(mon, 2), mon), [0, 1, 2, 3, 4, 5, 6], '2026-12-16', 3);
 eq([eased.was, eased.times, dueIn(eased), setDays(eased, [0], '2026-12-16').times], [[{ to: '2026-12-16' }], 3, [14, 15, 20], undefined]);
 
+// Workouts: a best is more weight than on any day before, or more reps at that weight, and it doubles that day's blow.
+const kg = (n: number, ...reps: number[]) => reps.map(r => ({ kg: n, reps: r }));
+let lifter: Habit = { ...habit(['2026-12-14', '2026-12-16', '2026-12-18'], mon), workout: true };
+lifter = setLifts(setLifts(lifter, mon, 'Squat', kg(40, 8, 8)), mon, 'Pull-up', kg(0, 6)); // a first time is no best
+lifter = setLifts(lifter, '2026-12-16', 'squat', [...kg(40, 8), ...kg(35, 12)]); // as good as before: no best
+lifter = setLifts(setLifts(lifter, '2026-12-18', 'Squat', [...kg(40, 9), ...kg(42.5, 3)]), '2026-12-18', 'Pull-up', kg(0, 7)); // two bests, one double blow
+lifter = setLifts(lifter, '2026-12-19', 'Squat', kg(100, 1)); // not ticked, so it doesn't count yet
+eq(exercises(lifter).map(e => [e.name, e.best, e.days.map(d => d.record)]), [['Squat', { kg: 42.5, reps: 3 }, [false, false, true]], ['Pull-up', { kg: 0, reps: 7 }, [false, true]]]);
+eq(exercises(lifter, '2026-12-18').map(e => liftText(e.days[e.days.length - 1].sets)), ['40 kg × 8, 35 kg × 12', '6 reps']);
+eq([liftText(kg(40, 8, 8, 6)), liftText(kg(0, 12, 10)), liftText([...kg(0, 10), ...kg(5, 8, 8)])], ['40 kg × 8, 8, 6', '12, 10 reps', '10, 5 kg × 8, 8']);
+const plainLifter = { ...lifter, log: undefined };
+eq([lifter, plainLifter, toggle(lifter, '2026-12-19')].map(x => play([x], '2026-12-19').boss.hp), [10, 20, 0]); // 50 HP: three blows and a double one
+eq([play([lifter], '2026-12-19').xp, one(lifter, '2026-12-19').blow], [play([plainLifter], '2026-12-19').xp, 10]); // a best brings no XP of its own
+eq([setLifts(lifter, '2026-12-19', 'SQUAT', []).log?.['2026-12-19'], Object.keys(lifter.log!).length], [undefined, 4]);
+
 // A paused habit asks for nothing and costs nothing; its streak goes on when you resume it.
 const streak = habit(span(mon, 4), mon), resting = pause(streak, '2026-12-18');
 eq([play([resting], '2026-12-30')].map(g => [g.hp, g.restToday, g.left, g.of[streak.id].streak]), [[100, true, 0, 4]]);
@@ -198,7 +213,7 @@ eq([recap(trip, early, '2026-12-16', '2026-12-19')].map(r => [r?.damage, r?.toke
 eq([recap(trip, [], '2026-12-16', '2026-12-17'), recap(trip, [], '2026-12-17', '2026-12-17'), recap(trip, [], '2026-12-21', '2026-12-17'), recap([], [], '2026-12-01', '2026-12-17')], [null, null, null, null]);
 
 // Save files: a round trip keeps everything, older saves get the missing fields, anything else is refused.
-const saved = [mwf, fewer, any([mon]), setDays(eased, MWF, '2026-12-18'), again, { ...full, icon: 'drop' }, { ...half, id: 'half' }];
+const saved = [mwf, fewer, any([mon]), setDays(eased, MWF, '2026-12-18'), lifter, again, { ...full, icon: 'drop' }, { ...half, id: 'half' }];
 eq(parseSave(JSON.stringify({ app: 'life-tracker', habits: saved }), '2026-12-20')?.map(x => Object.entries(x).sort()), saved.map(x => Object.entries(x).sort()));
 eq(parseSave('[{"id":"k1","name":" Gym ","done":["2026-12-17","2026-12-16","2026-12-17"]}]', '2026-12-20'), [
   { id: 'k1', name: 'Gym', stat: 'STR', created: '2026-12-16', done: ['2026-12-16', '2026-12-17'] },
@@ -206,7 +221,8 @@ eq(parseSave('[{"id":"k1","name":" Gym ","done":["2026-12-17","2026-12-16","2026
 eq(parseSave('[{"id":"k2","name":"Read","done":[],"stat":"toString"}]', '2026-12-20'), [{ id: 'k2', name: 'Read', stat: 'STR', created: '2026-12-20', done: [] }]);
 const junk = [
   '', 'hello', '{}', 'null', '[1]', '[null]', '[{"id":"a","name":"x","done":[]},{"id":"a","name":"y","done":[]}]',
-  ...['"done":["2026-13-01"]', '"name":" "', '"days":[7]', '"days":[]', '"times":0', '"times":7', '"was":[{"to":"2026-12-01","times":"3"}]', '"goal":1', '"goal":"8"', '"counts":{"x":1}', '"counts":{"2026-12-01":-1}', '"was":[{}]', '"paused":[{"from":"now"}]']
+  ...['"done":["2026-13-01"]', '"name":" "', '"days":[7]', '"days":[]', '"times":0', '"times":7', '"was":[{"to":"2026-12-01","times":"3"}]', '"workout":1', '"log":[]', '"log":{"2026-12-01":[]}',
+    '"log":{"2026-12-01":[{"name":"x","sets":[]}]}', '"log":{"2026-12-01":[{"name":"x","sets":[{"kg":-1,"reps":5}]}]}', '"log":{"2026-12-01":[{"name":"x","sets":[{"kg":1,"reps":0}]}]}', '"goal":1', '"goal":"8"', '"counts":{"x":1}', '"counts":{"2026-12-01":-1}', '"was":[{}]', '"paused":[{"from":"now"}]']
     .map(bad => `[{"id":"a","name":"x","done":[],${bad}}]`),
 ];
 eq(junk.map(t => parseSave(t, '2026-12-20')), junk.map(() => null));
@@ -238,5 +254,9 @@ eq([edit(some, draft, wed).done, countOn(edit(some, draft, wed), wed)], [[], 0])
 const ticked = toggle(create(draft, 'w', wed), wed), more = edit(ticked, { ...draft, goal: 8 }, wed);
 eq([more.done, countOn(more, wed), countOn(setCount(more, wed, 7), wed)], [[wed], 8, 7]);
 eq([isDue(edit(ticked, { ...draft, days: [0] }, wed), wed), isDue(edit(ticked, { ...draft, days: [0] }, wed), '2026-12-15')], [false, true]);
+
+// Switching a workout to a plain habit and back keeps its log.
+const swapped = edit(edit(lifter, draft, '2026-12-19'), { ...draft, workout: true }, '2026-12-19');
+eq([edit(lifter, draft, '2026-12-19').workout, swapped.workout, swapped.log], [undefined, true, lifter.log]);
 
 console.log('habits: all checks pass');

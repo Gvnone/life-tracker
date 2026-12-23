@@ -2,23 +2,24 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native';
 import { LedIcon } from '../board';
 import {
-  addDays, countOn, type Draft, EVERY_DAY, type Game, type Habit, history, isDue, isPaused, rate, span, STAT_KEYS, STATS, type Stat, weekday,
+  addDays, countOn, type Draft, EVERY_DAY, exercises, type Game, type Habit, history, isDue, isPaused, liftText, rate, span, STAT_KEYS, STATS, type Stat, weekday,
 } from '../habits';
 import { guess, PICKS } from '../presets';
 import { C, F, glow, onPaint, STAT_HINT, STAT_INK } from '../theme';
-import { Button, Chip, dateText, Days, DAY_NAMES, Field, plural, RoundButton, Sheet, ts } from '../ui';
+import { Button, Chip, dateText, Days, DAY_NAMES, Field, plural, RoundButton, Sheet, Trend, ts } from '../ui';
 import { schedule } from './Habits';
 
 type Props = {
-  habit: Habit; game: Game; today: string; onDay: (day: string) => void; onEdit: () => void; onPause: () => void; onClose: () => void;
+  habit: Habit; game: Game; today: string; onDay: (day: string) => void; onLog?: () => void; onEdit: () => void; onPause: () => void; onClose: () => void;
 };
 
 // One habit: its month, its numbers and what you can do with it.
-export function HabitSheet({ habit: h, game, today, onDay, onEdit, onPause, onClose }: Props) {
+export function HabitSheet({ habit: h, game, today, onDay, onLog, onEdit, onPause, onClose }: Props) {
   const [month, setMonth] = useState(today.slice(0, 7)), { streak, best } = game.of[h.id], paused = isPaused(h, today);
   const share = rate(history([h], addDays(today, -30), 30)), first = `${month}-01`;
   const turn = (by: number) => setMonth(addDays(first, by > 0 ? 31 : -1).slice(0, 7));
   const days = span(first, 31).filter(d => d.startsWith(month));
+  const [shown, setShown] = useState(''), lifts = h.workout ? exercises(h).sort((a, b) => b.days.length - a.days.length) : [];
   const facts: [value: string, label: string][] = [
     [String(streak), 'day streak'], [String(best), 'best streak'], [share === null ? '–' : `${share}%`, 'last 30 days'], [String(h.done.length), h.done.length === 1 ? 'time done' : 'times done'],
   ];
@@ -44,7 +45,30 @@ export function HabitSheet({ habit: h, game, today, onDay, onEdit, onPause, onCl
             ))}
           </View>
 
-          <View style={s.monthHead}>
+          {onLog && <Button label={h.done.includes(today) ? 'Today’s workout' : 'Log today’s workout'} onPress={onLog} style={s.log} />}
+          {lifts.map(({ name, best, days }) => {
+            const open = shown === name, trend = days.slice(-10).map(d => (best.kg ? d.top.kg : d.top.reps));
+            return (
+              <View key={name} style={s.lift}>
+                <Pressable onPress={() => setShown(open ? '' : name)} style={s.liftTop} accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${name}. Best ${liftText([best])}. ${plural(days.length, 'workout')}`}>
+                  <View style={s.grow}>
+                    <Text style={ts.name}>{name}</Text>
+                    <Text style={ts.small}>Best {liftText([best])}</Text>
+                  </View>
+                  {trend.length > 1 && <Trend values={trend} color={STAT_INK[h.stat]} />}
+                </Pressable>
+                {open && days.slice(-8).reverse().map(d => (
+                  <View key={d.day} style={s.past}>
+                    <Text style={[ts.small, s.when]}>{dateText(d.day, { day: 'numeric', month: 'short' })}</Text>
+                    <Text style={[ts.small, s.grow, { color: C.ink }]}>{liftText(d.sets)}</Text>
+                    {d.record && <Text style={[ts.small, { color: C.led }]}>New best</Text>}
+                  </View>
+                ))}
+              </View>
+            );
+          })}
+
+          <View style={[s.monthHead, lifts.length > 0 && s.below]}>
             <RoundButton icon="chevron-back" label="Month before" onPress={() => turn(-1)} />
             <Text style={ts.name}>{dateText(first, { month: 'long', year: 'numeric' })}</Text>
             <RoundButton icon="chevron-forward" label="Month after" onPress={() => turn(1)} disabled={month >= today.slice(0, 7)} />
@@ -71,7 +95,7 @@ export function HabitSheet({ habit: h, game, today, onDay, onEdit, onPause, onCl
               );
             })}
           </View>
-          <Text style={[ts.small, s.center]}>Tap a day to fix it.</Text>
+          <Text style={[ts.small, s.center]}>{h.workout ? 'Tap a day for its workout.' : 'Tap a day to fix it.'}</Text>
           <Button kind="ghost" icon={paused ? 'play' : 'pause'} label={paused ? 'Resume' : 'Pause for a while'} onPress={onPause} style={s.pause} />
         </>
       )}
@@ -88,11 +112,11 @@ export function Editor({ habit, first, last, onSave, onMove, onRemove, onClose }
   const [icon, setIcon] = useState(habit && (habit.icon ?? guess(habit.name).icon)), [stat, setStat] = useState<Stat | undefined>(habit?.stat);
   const [days, setDays] = useState(habit?.days ?? EVERY_DAY), [goal, setGoal] = useState(habit?.goal ? String(habit.goal) : ''), [unit, setUnit] = useState(habit?.unit ?? '');
   const [loose, setLoose] = useState(!!habit?.times), [times, setTimes] = useState(habit?.times ?? 3);
-  const [counted, setCounted] = useState(!!habit?.goal), number = Math.floor(Number(goal.replace(/\D/g, '')));
+  const [kind, setKind] = useState(habit?.workout ? 'workout' : habit?.goal ? 'count' : 'once'), counted = kind === 'count', number = Math.floor(Number(goal.replace(/\D/g, '')));
   const mine = icon ?? hint.icon, trains = stat ?? hint.stat, ready = !!name.trim() && (!counted || (number > 1 && number <= 1_000_000));
   const save = (close: () => void) => {
     if (!ready) return;
-    onSave({ name: name.trim(), stat: trains, icon: mine, days: loose ? EVERY_DAY : days, times: loose ? times : undefined, goal: counted ? number : undefined, unit: (counted && unit.trim()) || undefined });
+    onSave({ name: name.trim(), stat: trains, icon: mine, days: loose ? EVERY_DAY : days, times: loose ? times : undefined, goal: counted ? number : undefined, unit: (counted && unit.trim()) || undefined, workout: kind === 'workout' || undefined });
     close();
   };
   return (
@@ -124,10 +148,11 @@ export function Editor({ habit, first, last, onSave, onMove, onRemove, onClose }
             ) : <Days days={days} onChange={setDays} />}
           </Field>
 
-          <Field label="How is it done?">
+          <Field label="How is it done?" hint={kind === 'workout' ? 'You log sets, reps and weight. Finishing ticks it, and a new best hits the boss twice as hard.' : undefined}>
             <View style={s.chips} accessibilityRole="radiogroup">
-              <Chip label="Once" on={!counted} onPress={() => setCounted(false)} style={s.grow} />
-              <Chip label="Counting up" on={counted} onPress={() => setCounted(true)} style={s.grow} />
+              <Chip label="Once" on={kind === 'once'} onPress={() => setKind('once')} style={s.wide} />
+              <Chip label="Counting up" on={counted} onPress={() => setKind('count')} style={s.wide} />
+              <Chip label="Workout" on={kind === 'workout'} onPress={() => setKind('workout')} style={s.wide} />
             </View>
             {counted && (
               <View style={s.pair}>
@@ -178,10 +203,17 @@ export function Editor({ habit, first, last, onSave, onMove, onRemove, onClose }
 
 const makeStyles = () => StyleSheet.create({
   grow: { flex: 1 },
+  wide: { flexGrow: 1 },
   center: { textAlign: 'center' },
   faint: { opacity: 0.45 },
   facts: { flexDirection: 'row', marginTop: 20, marginBottom: 18 },
   fact: { flex: 1, alignItems: 'center', gap: 2 },
+  log: { marginBottom: 14 },
+  lift: { borderBottomWidth: 1, borderColor: C.line },
+  liftTop: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 62, paddingVertical: 8 },
+  past: { flexDirection: 'row', gap: 12, paddingBottom: 10 },
+  when: { width: 52 },
+  below: { marginTop: 16 },
   monthHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 6 },
   cell: { width: `${100 / 7}%`, alignItems: 'center', justifyContent: 'center', paddingVertical: 2 },

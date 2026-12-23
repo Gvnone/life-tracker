@@ -15,8 +15,8 @@ import Svg, { Path } from 'react-native-svg';
 import type { IconArt } from './art';
 import { Board, LedIcon, type Show, WIPE_MS } from './board';
 import {
-  addDays, BONUS, type Buy, countOn, create, daysBetween, type Draft, earliest, edit, EVERY_DAY, type Game, type Habit, history, isDay, isPaused, type Item,
-  LEDS, mondayOf, parseBought, parseSave, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, STATS, statLevel, stepOf,
+  addDays, BONUS, type Buy, countOn, create, daysBetween, type Draft, earliest, edit, EVERY_DAY, exercises, type Game, type Habit, history, isDay, isPaused, type Item,
+  LEDS, mondayOf, parseBought, parseSave, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, setLifts, STATS, statLevel, stepOf,
   todayKey,
 } from './habits';
 import { buzz, HOURS, mayNotify, mute, planReminders, sound, tickSound } from './phone';
@@ -30,6 +30,7 @@ import { Settings } from './screens/Settings';
 import { type Pet, Shop } from './screens/Shop';
 import { Start } from './screens/Start';
 import { Today } from './screens/Today';
+import { Workout } from './screens/Workout';
 import { C, F, type Led, LED_INK, motion, NATIVE, onPaint, paint, RANK_INK } from './theme';
 import { cap, Card, dateText, type Gain, Icon, list, low, type Note, plural, Press, Toast, WIDE } from './ui';
 
@@ -46,7 +47,7 @@ const TABS: { key: Tab; label: string; icon: IconArt }[] = [
   { key: 'hero', label: 'Hero', icon: 'helm' }, { key: 'shop', label: 'Shop', icon: 'coin' },
 ];
 type Big = Omit<Moment, 'at' | 'hero'> & { title: string; gains?: Gain[]; lines: string[] };
-type Open = { sheet: 'habit' | 'edit'; id: string } | { sheet: 'new' } | { sheet: 'settings'; importing?: boolean };
+type Open = { sheet: 'habit' | 'edit'; id: string } | { sheet: 'new' } | { sheet: 'workout'; id: string; day: string } | { sheet: 'settings'; importing?: boolean };
 const owns = (bought: Buy[], item: string) => item === 'amber' || bought.some(b => b.item === item);
 const words = (lines: (string | false | 0 | null | undefined)[]) => lines.filter((l): l is string => !!l);
 
@@ -183,7 +184,8 @@ function Tracker() {
     const wait = habit ? 0 : WIPE_MS, now = Date.now() + wait; // a bomb flies once the board has turned to the fight
     const { boss } = game, gained = game.xp - was.xp, blow = was.boss.hp - boss.hp, won = boss.won && !was.boss.won;
     if (gained <= 0 && blow <= 0) return;
-    const cleared = game.questToday && !was.questToday, hard = !habit || habit.stat === boss.weak;
+    const cleared = game.questToday && !was.questToday, records = habits.filter(h => h.id === habit?.id).flatMap(h => exercises(h)).filter(e => e.days.some(d => d.day === on && d.record)).map(e => e.name);
+    const hard = !habit || habit.stat === boss.weak || records.length > 0;
     const next: Fx[] = blow > 0 ? [{ kind: 'hit', at: now, by: habit?.stat ?? 'bomb', n: blow, weak: hard }] : [{ kind: 'gain', at: now, n: gained }];
     if (won) next.push({ kind: 'fall', at: now });
     if (cleared) next.push({ kind: 'cheer', at: now + HIT_MS });
@@ -200,6 +202,7 @@ function Tracker() {
     const k = habit?.stat, badges = game.titles.filter(t => !was.titles.includes(t)), up = game.rank !== was.rank;
     const prize = list([`${game.reward.xp} XP`, `${game.reward.gold} gold`, game.hp > was.hp && `${game.hp - was.hp} HP`]);
     const more: { title: string; text?: string }[] = [];
+    if (records.length) more.push({ title: `New best: ${list(records)}`, text: blow > 0 ? 'That hit twice as hard.' : undefined });
     if (badges.length) more.push({ title: `New badge${badges.length > 1 ? 's' : ''}: ${list(badges)}` });
     if (k && statLevel(game.stats[k]) > statLevel(was.stats[k])) {
       more.push({ title: `${STATS[k]} is level ${statLevel(game.stats[k])}`, text: `From tomorrow: ${low(BONUS[k].says(game.tomorrow[k]))}.` });
@@ -248,11 +251,12 @@ function Tracker() {
     change(habit.id, h => setCount(h, on, n));
     if (!n && had > stepOf(habit.goal ?? 1)) say({ title: `${habit.name} is back at 0`, undo: () => change(habit.id, h => setCount(h, on, had)) });
   };
+  const log = (id: string, on: string) => setOpen({ sheet: 'workout', id, day: on });
   const add = (drafts: Draft[]) => {
     const id = Date.now().toString(36);
     setHabits(hs => [...hs, ...drafts.map((d, i) => create(d, `${id}${i}`, today))]);
   };
-  const start = (picked: Preset[]) => add(picked.map(p => ({ name: p.name, ...guess(p.name), days: p.days ?? EVERY_DAY, times: p.times, goal: p.goal, unit: p.unit })));
+  const start = (picked: Preset[]) => add(picked.map(p => ({ name: p.name, ...guess(p.name), days: p.days ?? EVERY_DAY, times: p.times, goal: p.goal, unit: p.unit, workout: p.workout })));
   const move = (id: string, by: number) =>
     setHabits(hs => {
       const i = hs.findIndex(h => h.id === id), j = i + by;
@@ -371,7 +375,7 @@ function Tracker() {
         </View>
         <View style={s.grow} key={fresh ? 'start' : tab}>
           {fresh ? <Start hour={hour} onHour={chooseHour} onStart={start} onOwn={() => setOpen({ sheet: 'new' })} onLoad={() => setOpen({ sheet: 'settings', importing: true })} />
-            : tab === 'today' ? <Today game={game} habits={habits} today={today} day={day || today} onDay={setDay} onCount={count} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
+            : tab === 'today' ? <Today game={game} habits={habits} today={today} day={day || today} onDay={setDay} onCount={count} onLog={log} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
             : tab === 'habits' ? <Habits game={game} habits={habits} today={today} probe={days[probe] ?? null} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
             : tab === 'hero' ? <Hero game={game} onSettings={() => setOpen({ sheet: 'settings' })} />
             : <Shop game={game} bought={bought} led={led} pet={pet} onBuy={buy} onLed={pickLed} onPet={setPet} />}
@@ -384,9 +388,21 @@ function Tracker() {
           habit={habit}
           game={game}
           today={today}
-          onDay={d => count(habit, d, habit.done.includes(d) ? 0 : (habit.goal ?? 1))}
+          onDay={d => (habit.workout ? log(habit.id, d) : count(habit, d, habit.done.includes(d) ? 0 : (habit.goal ?? 1)))}
+          onLog={habit.workout && !isPaused(habit, today) ? () => log(habit.id, today) : undefined}
           onEdit={() => setOpen({ sheet: 'edit', id: habit.id })}
           onPause={() => change(habit.id, h => (isPaused(h, today) ? resume : pause)(h, today))}
+          onClose={close}
+        />
+      )}
+      {open?.sheet === 'workout' && habit && (
+        <Workout
+          key={open.day}
+          habit={habit}
+          day={open.day}
+          today={today}
+          onSets={(name, sets) => change(habit.id, h => setLifts(h, open.day, name, sets))}
+          onDone={done => count(habit, open.day, done ? 1 : 0)}
           onClose={close}
         />
       )}
