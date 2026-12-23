@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { HEAL_HP, KO_XP, MISS_HP, PERFECT, QUEST_GOLD, QUEST_XP } from '../habits';
 import { HOURS } from '../phone';
-import { C } from '../theme';
+import { C, NATIVE } from '../theme';
 import { Button, Chip, Field, Sheet, ts } from '../ui';
 
 export const Reminder = ({ hour, onHour }: { hour: number | null; onHour: (h: number | null) => void }) => (
@@ -31,8 +31,8 @@ export function Settings({ importing, hour, soundOn, onHour, onSound, onExport, 
     <Sheet title="Settings" onClose={onClose}>
       {close => (
         <View style={s.form}>
-          <Field label="Evening reminder" hint="Only when something is still open.">
-            <Reminder hour={hour} onHour={onHour} />
+          <Field label="Evening reminder" hint={NATIVE ? 'Only when something is still open.' : 'The web version can’t send reminders. Set a daily alarm in your phone’s clock instead.'}>
+            {NATIVE && <Reminder hour={hour} onHour={onHour} />}
           </Field>
 
           <Field label="Sound">
@@ -79,5 +79,5 @@ const s = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   half: { flex: 1 },
   hour: { flexGrow: 1, paddingHorizontal: 8 }, // all five in one row
-  paste: { height: 130, paddingTop: 14, textAlignVertical: 'top', fontSize: 14 },
+  paste: { height: 130, paddingTop: 14, textAlignVertical: 'top', fontSize: 16 }, // under 16, an iPhone's browser zooms in on it
 });

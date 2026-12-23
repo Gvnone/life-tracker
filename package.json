@@ -30,7 +30,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "node habits.test.ts"
+    "build": "expo export -p web && node offline.mjs",
+    "test": "node habits.test.ts && node sw.test.mjs"
   },
   "private": true
 }

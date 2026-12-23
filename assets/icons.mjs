@@ -67,3 +67,8 @@ image('favicon.png', 48, { radius: 0.5 });
 image('android-icon-background.png', 512, { cells: 28, lit: false });
 image('android-icon-foreground.png', 512, { cells: 28, unlit: false });
 image('android-icon-monochrome.png', 512, { cells: 28, unlit: false, white: true, radius: 0.46 });
+// The web version on a Home Screen.
+image('../public/apple-touch-icon.png', 180, { cells: 16 });
+image('../public/icon-192.png', 192, { cells: 16 });
+image('../public/icon-512.png', 512, { cells: 16 });
+image('../public/icon-maskable.png', 512, { cells: 20 });

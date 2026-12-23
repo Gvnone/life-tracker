@@ -1,4 +1,4 @@
-# Runs the game-rule checks and the type check on every push.
+# Runs the checks, the type check and a build of the web version on every push.
 name: test
 on: [push, pull_request]
 jobs:
@@ -13,3 +13,4 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npx tsc --noEmit
+      - run: npm run build

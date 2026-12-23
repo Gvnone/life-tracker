@@ -34,11 +34,21 @@ npx expo start
 
 Scan the QR code with the Expo Go app (on iPhone, with the camera). Press `w` to open it in a browser instead.
 
+### On the Home Screen, without an app store
+
+```bash
+npm run build
+npx expo serve
+```
+
+`npm run build` puts the web version in `dist/`, ready for any static host with https. Open it on a phone, add it to the Home Screen, and it starts like an app and works without internet. It can't buzz or send the evening reminder; the rest is the same.
+
 ## How it is built
 
 - **The whole game is worked out from the ticked days and the purchases**, oldest first, every time something changes ([habits.ts](habits.ts)). Apart from your settings nothing else is saved, so unticking a day takes back exactly what it gave.
 - **The LED board is a 64 by 32 grid drawn by plain functions of time** ([scene.ts](scene.ts)): give one a moment and it returns a grid of colours. There are no image files in it; the heroes, bosses and icons are typed as text ([art.ts](art.ts)).
 - **The sounds and the app icon come from small scripts** without extra packages: `node assets/sfx/make.mjs` and `node assets/icons.mjs` make them again.
+- **The web version works offline** through a small service worker ([public/sw.js](public/sw.js)); after each build, [offline.mjs](offline.mjs) tells it which files to keep.
 - Everything has a label for screen readers, and with reduced motion on, the board only shows how things end.
 
 ## Test
@@ -47,6 +57,6 @@ Scan the QR code with the Expo Go app (on iPhone, with the camera). Press `w` to
 npm test
 ```
 
-The same checks and a type check run on GitHub on every push.
+The same checks, a type check and a build of the web version run on GitHub on every push.
 
 Fonts: [Mona Sans](https://fonts.google.com/specimen/Mona+Sans) by GitHub and [Doto](https://fonts.google.com/specimen/Doto), both under the SIL Open Font License. Interface icons: Ionicons (MIT), through `@expo/vector-icons`.

@@ -5,6 +5,17 @@ import { LogBox, Platform } from 'react-native';
 import { type Habit, reminders } from './habits';
 import { NATIVE } from './theme';
 
+// The web version, opened from the phone's Home Screen or in a browser tab on a phone.
+const installed = !NATIVE && matchMedia('(display-mode: standalone)').matches;
+export const inTab = !NATIVE && !installed && matchMedia('(pointer: coarse)').matches;
+if (!NATIVE) {
+  if (!__DEV__) navigator.serviceWorker?.register('/sw.js').catch(() => {}); // public/sw.js keeps the app for offline use
+  if (installed) navigator.storage?.persist?.().catch(() => {}); // a full phone shouldn't clear your habits
+  // On an iPhone: mix with your music, and stay quiet when the phone is on silent.
+  const { audioSession } = navigator as { audioSession?: { type: string } };
+  if (audioSession) audioSession.type = 'ambient';
+}
+
 const { ImpactFeedbackStyle: Hit, NotificationFeedbackType: Note } = Haptics;
 const BUZZ = {
   tap: () => Haptics.selectionAsync(),

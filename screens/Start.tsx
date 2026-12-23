@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LedIcon } from '../board';
+import { inTab } from '../phone';
 import { guess, type Preset, PRESETS } from '../presets';
-import { C, STAT_INK } from '../theme';
+import { C, NATIVE, STAT_INK } from '../theme';
 import { Button, Field, Lamp, plural, Row, Screen, ts, WIDE } from '../ui';
 import { schedule } from './Habits';
 import { Reminder } from './Settings';
@@ -15,6 +16,11 @@ export function Start({ hour, onHour, onStart, onOwn, onLoad }: Props) {
   return (
     <>
       <Screen>
+        {inTab && (
+          <View style={[s.home, { borderColor: C.led }]}>
+            <Field label="Put this on your Home Screen first" hint="Tap Share (on Android, the browser’s menu), then Add to Home Screen, and start there. On an iPhone, what you tick on this page doesn’t move along.">{null}</Field>
+          </View>
+        )}
         <Text style={ts.title} accessibilityRole="header">Pick your first habits</Text>
         <Text style={ts.body}>Every one you tick earns XP and hits the boss of the week. Two or three is a good start.</Text>
         <View style={s.list}>
@@ -35,9 +41,11 @@ export function Start({ hour, onHour, onStart, onOwn, onLoad }: Props) {
           })}
         </View>
         <View style={s.more}>
-          <Field label="Evening reminder" hint="Only when something is still open.">
-            <Reminder hour={hour} onHour={onHour} />
-          </Field>
+          {NATIVE && (
+            <Field label="Evening reminder" hint="Only when something is still open.">
+              <Reminder hour={hour} onHour={onHour} />
+            </Field>
+          )}
           <Button kind="ghost" label="Load a save file" onPress={onLoad} />
         </View>
       </Screen>
@@ -50,6 +58,7 @@ export function Start({ hour, onHour, onStart, onOwn, onLoad }: Props) {
 }
 
 const s = StyleSheet.create({
+  home: { marginBottom: 28, paddingLeft: 14, borderLeftWidth: 2 },
   list: { marginTop: 12 },
   more: { marginTop: 28, gap: 28 },
   foot: { width: '100%', maxWidth: WIDE, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 12, backgroundColor: C.bg, borderTopWidth: 1, borderColor: C.line },
