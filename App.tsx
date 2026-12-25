@@ -9,17 +9,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import type { IconArt } from './art';
 import { Board, LedIcon, type Show, WIPE_MS } from './board';
 import {
   addDays, BONUS, type Buy, countOn, create, daysBetween, type Draft, earliest, edit, EVERY_DAY, exercises, type Game, type Habit, history, isDay, isPaused, type Item,
-  LEDS, mondayOf, parseBought, parseSave, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, setLifts, STATS, statLevel, stepOf,
+  LEDS, mondayOf, needsBackup, parseBought, parseSave, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, setLifts, STATS, statLevel, stepOf,
   todayKey,
 } from './habits';
-import { buzz, HOURS, mayNotify, mute, planReminders, sound, tickSound } from './phone';
+import { buzz, HOURS, mayNotify, mute, openFile, planReminders, saveFile, sound, tickSound } from './phone';
 import { guess, type Preset, PRESETS } from './presets';
 import { battle, dayAt, type Fighter, type Fx, FX_MS, HIT_MS, MAX_WEEKS, type Moment, moment, MOMENT_MS, portrait, stall, title, year } from './scene';
 import { Editor, HabitSheet } from './screens/Habit';
@@ -42,6 +42,7 @@ const PET = 'pet.v1'; // the companion walking with you, '' for none
 const SEEN = 'seen.v1'; // the last day the app was open, for the reports
 const SOUND = 'sound.v1'; // 'off' when muted
 const REMIND = 'reminder.v1'; // the reminder hour, '' when off
+const BACKUP = 'backup.v1'; // the day of the last backup
 const TOUR = 'tour.v1'; // 'seen' once the tour was taken or skipped
 const TABS: { key: Tab; label: string; icon: IconArt }[] = [
   { key: 'today', label: 'Today', icon: 'sword' }, { key: 'habits', label: 'Habits', icon: 'week' },
@@ -75,6 +76,7 @@ function Tracker() {
   const [led, setLed] = useState<Led>('amber');
   const [pet, setPet] = useState<Pet | ''>('');
   const [soundOn, setSoundOn] = useState(true);
+  const [backup, setBackup] = useState('');
   const [tab, setTab] = useState<Tab>('today');
   const [tour, setTour] = useState(false); // wanted: it waits for a first habit and for anything else that is open
   const [day, setDay] = useState(''); // a past day picked on Today, '' for today itself
@@ -96,7 +98,7 @@ function Tracker() {
   const hush = useCallback(() => setNotes(q => q.slice(1)), []);
 
   useEffect(() => {
-    AsyncStorage.multiGet([KEY, SHOP, REMIND, LED, SOUND, SEEN, PET, TOUR]).then(([[, raw], [, shop], [, remind], [, color], [, sfx], [, last], [, friend], [, toured]]) => {
+    AsyncStorage.multiGet([KEY, SHOP, REMIND, LED, SOUND, SEEN, PET, TOUR, BACKUP]).then(([[, raw], [, shop], [, remind], [, color], [, sfx], [, last], [, friend], [, toured], [, kept]]) => {
       const now = todayKey();
       const saved = raw ? parseSave(raw, now) : []; // fills in what older versions didn't save
       const buys = shop ? parseBought(shop) : [];
@@ -113,6 +115,7 @@ function Tracker() {
       setSoundOn(sfx !== 'off');
       mute(sfx === 'off');
       setTour(toured !== 'seen');
+      if (isDay(kept)) setBackup(kept);
       // The first screen is compared with the last visit, to tell what happened while the app was closed.
       if (saved && buys && isDay(last) && last < now) seen.current = { game: play(saved, last, buys), today: last };
       setLoaded(true);
@@ -318,16 +321,18 @@ function Tracker() {
     AsyncStorage.setItem(SOUND, on ? '' : 'off');
     sound('coin');
   };
-  // The save file is plain text: the phone's share menu sends it to Notes or Mail (the web preview copies it instead).
-  const exportSave = () => {
-    const text = JSON.stringify({ app: 'life-tracker', saved: today, habits, bought });
-    if (NATIVE) return void Share.share({ message: text }).catch(() => {});
-    (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(
-      () => say({ title: 'Save file copied', text: `${plural(habits.length, 'habit')} with all their history.` }),
-      () => say({ title: 'Could not copy the save file', text: 'Allow this page to use the clipboard and try again.', tone: C.hp }),
-    );
+  const exportSave = async () => {
+    const name = `life-tracker-${today}.txt`;
+    try {
+      if (!(await saveFile(name, JSON.stringify({ app: 'life-tracker', saved: today, habits, bought })))) return;
+      setBackup(today);
+      AsyncStorage.setItem(BACKUP, today);
+      say({ title: 'Backup saved', text: NATIVE ? undefined : `The file is called ${name}.` });
+    } catch {
+      say({ title: 'Could not save the backup', text: 'Nothing was lost. Try again.', tone: C.hp });
+    }
   };
-  // Puts other habits and purchases in the place of these: a save file, or none at all.
+  // Puts other habits and purchases in the place of these: a backup, or none at all.
   const replace = (next: Habit[], buys: Buy[], head: string, text: string) => {
     setHabits(next);
     setBought(buys);
@@ -346,11 +351,15 @@ function Tracker() {
   const importSave = (text: string) => {
     const next = parseSave(text, today), buys = parseBought(text);
     if (!next || !buys) {
-      say({ title: 'That is not a save file', text: 'Paste the whole text you got from Export.', tone: C.hp });
+      say({ title: 'That is not a backup', text: 'Use the file you saved here, or all of its text.', tone: C.hp });
       return false;
     }
-    replace(next, buys, `Loaded ${plural(next.length, 'habit')}`, 'The save file replaced what was here.');
+    replace(next, buys, `Loaded ${plural(next.length, 'habit')}`, 'The backup replaced what was here.');
     return true;
+  };
+  const importFile = async () => {
+    const text = await openFile();
+    return text !== null && importSave(text);
   };
 
   // A year of days for the board, from your first Monday while it still fits.
@@ -438,8 +447,10 @@ function Tracker() {
           soundOn={soundOn}
           onHour={chooseHour}
           onSound={chooseSound}
+          backup={backup}
           onExport={exportSave}
           onImport={importSave}
+          onFile={importFile}
           onTour={fresh ? undefined : () => setTour(true)}
           onReset={() => replace([], [], 'Everything is reset', 'Pick your first habits again.')}
           onClose={close}
@@ -450,13 +461,14 @@ function Tracker() {
           r={report}
           game={game}
           habits={habits}
+          onBackup={needsBackup(habits, backup, today) ? exportSave : undefined}
           onClose={() => {
             setReport(null);
             openTab('today');
           }}
         />
       )}
-      {notes[0] && <Toast key={notes[0].id} note={notes[0]} top={(open ? insets.top : under) + 8} onClose={hush} />}
+      {notes[0] && <Toast key={notes[0].id} note={notes[0]} top={(open || report ? insets.top : under) + 8} onClose={hush} />}
       {card && <Card key={cards.at} title={card.title} gains={card.gains} lines={card.lines} tone={card.tone} top={under} onClose={() => setCards(c => ({ queue: c.queue.slice(1), at: Date.now() }))} />}
     </View>
   );

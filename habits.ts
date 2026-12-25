@@ -381,6 +381,13 @@ export function reminders(habits: Habit[], now: Date, hour: number, count = 14) 
   return out;
 }
 
+// Time for a new backup: two weeks after the last one, or after your first habit.
+export const BACKUP_DAYS = 14;
+export const needsBackup = (habits: Habit[], last: string, today: string) => {
+  const first = earliest([today, ...habits.map(h => h.created)]);
+  return daysBetween(last > first ? last : first, today) >= BACKUP_DAYS;
+};
+
 const parse = (text: string): unknown => {
   try {
     return JSON.parse(text);

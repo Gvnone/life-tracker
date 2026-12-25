@@ -46,7 +46,7 @@ export function Start({ hour, onHour, onStart, onOwn, onLoad }: Props) {
               <Reminder hour={hour} onHour={onHour} />
             </Field>
           )}
-          <Button kind="ghost" label="Load a save file" onPress={onLoad} />
+          <Button kind="ghost" label="Load a backup" onPress={onLoad} />
         </View>
       </Screen>
       <View style={[s.foot, { paddingBottom: insets.bottom + 12 }]}>

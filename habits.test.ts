@@ -1,7 +1,7 @@
 // Run with `npm test` (Node runs TypeScript directly).
 import { at, BIG, BOSS_ART, HERO_ART, ICONS, ITEM_ART, PET_ART, TINY, widthOf } from './art.ts';
 import {
-  addDays, BADGES, BOSSES, CLASSES, countOn, create, edit, history, isDue, mondayOf, parseBought, parseSave, pause, PETS, play, rankOf, rate, recap, reminders,
+  addDays, BADGES, BOSSES, CLASSES, countOn, create, edit, history, isDue, mondayOf, needsBackup, parseBought, parseSave, pause, PETS, play, rankOf, rate, recap, reminders,
   exercises, liftText, resume, setCount, setDays, setLifts, span, statLevel, STAT_KEYS, stepOf, ticksFor, todayKey, toggle, type Buy, type Habit,
 } from './habits.ts';
 
@@ -233,6 +233,12 @@ eq(parseBought(JSON.stringify({ app: 'life-tracker', habits: saved, bought: [buy
 eq([parseBought('[]'), parseBought('{"habits":[]}')], [[], []]);
 const badBuys = ['x', '{"bought":{}}', '{"bought":[null]}', '{"bought":[{"item":"toString","day":"2026-12-15"}]}', '{"bought":[{"item":"potion","day":"15 Dec"}]}'];
 eq(badBuys.map(parseBought), badBuys.map(() => null));
+
+// A backup is asked for two weeks after the last one or the first habit; one from before a reset doesn't count for later habits.
+const since = (created: string) => [{ ...trip[0], created }];
+eq([needsBackup(since('2026-12-01'), '', '2026-12-14'), needsBackup(since('2026-12-01'), '', '2026-12-15')], [false, true]);
+eq([needsBackup(since('2026-01-01'), '2026-12-02', '2026-12-15'), needsBackup(since('2026-01-01'), '2026-12-01', '2026-12-15')], [false, true]);
+eq([needsBackup(since('2026-12-10'), '2026-11-01', '2026-12-15'), needsBackup([], '2026-11-01', '2026-12-15')], [false, false]);
 
 // The LED pictures: everything has one, their rows are equally long and every letter has a colour.
 const art = { ...BOSS_ART, ...HERO_ART, ...PET_ART, ...ITEM_ART };

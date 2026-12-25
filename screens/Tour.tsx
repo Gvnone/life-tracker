@@ -17,7 +17,7 @@ const STEPS: { tab: Tab; at: Spot; title: string; text: string }[] = [
   { tab: 'habits', at: 'line', title: 'Open a habit', text: 'Tap one for its streak and its calendar, where you can fix any day. There you also pause it, or change, move or delete it with the pencil.' },
   { tab: 'hero', at: 'stats', title: 'Grow your hero', text: `Every habit trains a stat, and each stat level is a bonus from the next day on. At level ${CLASS_LEVEL} your best stat gives you a class. Every 10 levels bring a new rank.` },
   { tab: 'hero', at: 'bosses', title: 'Bosses and badges', text: `There are ${BOSSES.length} bosses to meet and ${BADGES.length} badges to earn. Your last badge is your title.` },
-  { tab: 'hero', at: 'gear', title: 'Settings', text: `Behind the gear: sound, ${NATIVE ? 'an evening reminder, ' : ''}a save file to keep or move your habits, a reset, and this tour.` },
+  { tab: 'hero', at: 'gear', title: 'Settings', text: `Behind the gear: sound, ${NATIVE ? 'an evening reminder, ' : ''}backups to keep or move your habits, a reset, and this tour.` },
   { tab: 'shop', at: 'items', title: 'Spend your gold', text: `Help for a bad day, or for a good one. Quests and bosses bring gold, and a week with every quest cleared ${PERFECT.gold} more. You can undo a purchase right after it.` },
   { tab: 'shop', at: 'friends', title: 'Make it yours', text: 'Buy a companion that walks with you, or another colour for all the lights. That was everything. Have fun!' },
 ];

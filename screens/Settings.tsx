@@ -3,7 +3,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { HEAL_HP, KO_XP, MISS_HP, PERFECT, QUEST_GOLD, QUEST_XP } from '../habits';
 import { HOURS } from '../phone';
 import { C, NATIVE } from '../theme';
-import { Button, Chip, Field, Sheet, ts } from '../ui';
+import { Button, Chip, dateText, Field, Sheet, ts } from '../ui';
 
 export const Reminder = ({ hour, onHour }: { hour: number | null; onHour: (h: number | null) => void }) => (
   <View style={s.chips} accessibilityRole="radiogroup">
@@ -22,10 +22,10 @@ const RULES = [
 ];
 
 type Props = {
-  importing: boolean; hour: number | null; soundOn: boolean; onHour: (h: number | null) => void; onSound: (on: boolean) => void; onExport: () => void;
-  onImport: (text: string) => boolean; onReset: () => void; onTour?: () => void; onClose: () => void;
+  importing: boolean; hour: number | null; soundOn: boolean; backup: string; onHour: (h: number | null) => void; onSound: (on: boolean) => void; onExport: () => void;
+  onImport: (text: string) => boolean; onFile: () => Promise<boolean>; onReset: () => void; onTour?: () => void; onClose: () => void;
 };
-export function Settings({ importing, hour, soundOn, onHour, onSound, onExport, onImport, onReset, onTour, onClose }: Props) {
+export function Settings({ importing, hour, soundOn, backup, onHour, onSound, onExport, onImport, onFile, onReset, onTour, onClose }: Props) {
   const [paste, setPaste] = useState<string | null>(importing ? '' : null), [sure, setSure] = useState(false);
   return (
     <Sheet title="Settings" onClose={onClose}>
@@ -42,30 +42,31 @@ export function Settings({ importing, hour, soundOn, onHour, onSound, onExport, 
             </View>
           </Field>
 
-          <Field label="Save file" hint="Everything lives on this phone only. Export it now and then, or to move to another phone.">
+          <Field label="Backup" hint={`Everything lives on this phone only. Save a backup now and then, or to move to another phone. ${backup ? `The last one is from ${dateText(backup, { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'You have none yet.'}`}>
             <View style={s.chips}>
-              <Button kind="ghost" label="Export" onPress={onExport} style={s.half} />
-              <Button kind="ghost" label="Import" onPress={() => setPaste(paste === null ? '' : null)} style={s.half} />
+              <Button kind="ghost" label="Save" a11y="Save a backup" onPress={onExport} style={s.half} />
+              <Button kind="ghost" label="Load" a11y="Load a backup" onPress={() => setPaste(paste === null ? '' : null)} style={s.half} />
             </View>
             {paste !== null && (
               <>
+                {!NATIVE && <Button label="Choose the file" onPress={async () => (await onFile()) && close()} />}
                 <TextInput
                   style={[ts.input, s.paste]}
                   value={paste}
                   onChangeText={setPaste}
-                  placeholder="Paste your save file here"
+                  placeholder={NATIVE ? 'Paste your backup here' : 'Or paste its text here'}
                   placeholderTextColor={C.ink3}
                   multiline
                   autoCapitalize="none"
                   autoCorrect={false}
-                  accessibilityLabel="Save file"
+                  accessibilityLabel="Text of the backup"
                 />
-                <Button label="Load this save file" disabled={!paste.trim()} onPress={() => onImport(paste) && close()} />
+                <Button kind={NATIVE ? 'primary' : 'ghost'} label="Load this text" disabled={!paste.trim()} onPress={() => onImport(paste) && close()} />
               </>
             )}
           </Field>
 
-          <Field label="Reset" hint="Deletes every habit with its history, your level, your gold and all you bought. Export first if you may want it back.">
+          <Field label="Reset" hint="Deletes every habit with its history, your level, your gold and all you bought. Save a backup first if you may want it back.">
             <Button kind="ghost" label="Reset everything" onPress={() => setSure(!sure)} />
             {sure && (
               <Button

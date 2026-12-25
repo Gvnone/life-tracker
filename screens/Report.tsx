@@ -1,10 +1,10 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { addDays, type Game, type Habit, history, type Recap, STATS } from '../habits';
 import { C } from '../theme';
-import { Button, dateText, plural, Sheet, Stack, ts } from '../ui';
+import { Button, dateText, Field, plural, Sheet, Stack, ts } from '../ui';
 
 // What happened while the app was closed: last week, or everything since your last visit.
-export function Report({ r, game, habits, onClose }: { r: Recap; game: Game; habits: Habit[]; onClose: () => void }) {
+export function Report({ r, game, habits, onBackup, onClose }: { r: Recap; game: Game; habits: Habit[]; onBackup?: () => void; onClose: () => void }) {
   const shown = Math.min(r.days, 7), days = history(habits, addDays(r.from, r.days - shown), shown), { boss } = game;
   const tall = Math.min(70, 10 * Math.max(2, ...days.map(d => d.due)));
   const cost = r.knockouts ? `You were knocked out ${r.knockouts === 1 ? 'once' : plural(r.knockouts, 'time')}${r.fined ? `, which cost ${r.fined} XP` : ''}.` : r.damage ? `You lost ${r.damage} HP to what was left undone.` : '';
@@ -31,6 +31,13 @@ export function Report({ r, game, habits, onClose }: { r: Recap; game: Game; hab
             {lines.map(l => <Text key={l} style={[ts.body, { color: l === cost ? C.hp : C.ink }]}>{l}</Text>)}
             {boss.max > 0 && !boss.won && <Text style={ts.body}>This week you face the {boss.name}, weak to {STATS[boss.weak].toLowerCase()}.</Text>}
           </View>
+          {onBackup && (
+            <View style={s.backup}>
+              <Field label="Time for a backup" hint="Your habits live on this phone only. Without one, a lost phone takes them along.">
+                <Button kind="ghost" label="Save a backup" onPress={onBackup} />
+              </Field>
+            </View>
+          )}
           <Button label="Go to today" onPress={close} />
         </>
       )}
@@ -42,4 +49,5 @@ const s = StyleSheet.create({
   days: { flexDirection: 'row', marginTop: 8, marginBottom: 20 },
   day: { flex: 1, alignItems: 'center', gap: 8 },
   lines: { gap: 8, marginBottom: 24 },
+  backup: { marginBottom: 24 },
 });

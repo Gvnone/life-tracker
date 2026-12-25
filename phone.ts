@@ -1,7 +1,7 @@
 // What the phone itself does: buzzing, sounds and evening reminders. Nothing here may ever break the app.
 import { type AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
-import { LogBox, Platform } from 'react-native';
+import { LogBox, Platform, Share } from 'react-native';
 import { type Habit, reminders } from './habits';
 import { NATIVE } from './theme';
 
@@ -15,6 +15,47 @@ if (!NATIVE) {
   const { audioSession } = navigator as { audioSession?: { type: string } };
   if (audioSession) audioSession.type = 'ambient';
 }
+
+// Saves a text file, or hands its text to the phone's share menu. False when you closed that menu.
+export async function saveFile(name: string, text: string) {
+  if (NATIVE) return (await Share.share({ message: text })).action !== Share.dismissedAction;
+  const file = new File([text], name, { type: 'text/plain' }), link = document.createElement('a');
+  // Only iPhones have `standalone`: an app on the Home Screen can't download there, but its share menu has "Save to Files".
+  if ('standalone' in navigator && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return true;
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return false;
+      throw e;
+    }
+  }
+  link.href = URL.createObjectURL(file);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  return true;
+}
+// The text of a file you choose, '' if it can't be a backup, or null if you choose none. Only on the web.
+export const openFile = () =>
+  new Promise<string | null>(done => {
+    const input = document.createElement('input'), end = (text: string | null) => {
+      input.remove();
+      done(text);
+    };
+    input.type = 'file';
+    input.accept = '.txt,text/plain';
+    input.hidden = true;
+    input.oncancel = () => end(null);
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) end(null);
+      else if (file.size > 20_000_000) end('');
+      else file.text().then(end, () => end(''));
+    };
+    document.body.append(input); // Safari may forget one that isn't on the page
+    input.click();
+  });
 
 const { ImpactFeedbackStyle: Hit, NotificationFeedbackType: Note } = Haptics;
 const BUZZ = {
