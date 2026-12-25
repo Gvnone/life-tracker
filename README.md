@@ -24,7 +24,7 @@ A habit tracker for your phone that plays like a role-playing game. You are the 
 - **How it is going:** a light for every day of the last year, your last 30 days against the 30 before, your best and hardest weekday, and a calendar for every habit.
 - **Reports:** last week on your first visit of a new one, or what happened while you were away.
 - **Evening reminder:** a notification from the phone itself, only on evenings when something is still open.
-- **Save file:** everything lives on the phone only. Export it as text through the share menu, and paste it back on another phone.
+- **Save file:** everything lives on the phone only. Export it as text through the share menu, and paste it back on another phone. Settings can also reset everything, to start over.
 
 ## Run it
 

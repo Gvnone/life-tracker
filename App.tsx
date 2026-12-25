@@ -319,25 +319,29 @@ function Tracker() {
       () => say({ title: 'Could not copy the save file', text: 'Allow this page to use the clipboard and try again.', tone: C.hp }),
     );
   };
-  const importSave = (text: string) => {
-    const next = parseSave(text, today), buys = parseBought(text);
-    if (!next || !buys) {
-      say({ title: 'That is not a save file', text: 'Paste the whole text you got from Export.', tone: C.hp });
-      return false;
-    }
+  // Puts other habits and purchases in the place of these: a save file, or none at all.
+  const replace = (next: Habit[], buys: Buy[], head: string, text: string) => {
     setHabits(next);
     setBought(buys);
     if (!owns(buys, led)) pickLed('amber');
     if (!pet || !owns(buys, pet)) setPet([...buys].reverse().map(b => PETS.find(p => p === b.item)).find(Boolean) ?? '');
     setTab('today');
     say({
-      title: `Loaded ${plural(next.length, 'habit')}`, text: 'The save file replaced what was here.', undo: () => {
+      title: head, text, undo: () => {
         setHabits(habits);
         setBought(bought);
         pickLed(led);
         setPet(pet);
       },
     });
+  };
+  const importSave = (text: string) => {
+    const next = parseSave(text, today), buys = parseBought(text);
+    if (!next || !buys) {
+      say({ title: 'That is not a save file', text: 'Paste the whole text you got from Export.', tone: C.hp });
+      return false;
+    }
+    replace(next, buys, `Loaded ${plural(next.length, 'habit')}`, 'The save file replaced what was here.');
     return true;
   };
 
@@ -419,7 +423,17 @@ function Tracker() {
         />
       )}
       {open?.sheet === 'settings' && (
-        <Settings importing={!!open.importing} hour={hour} soundOn={soundOn} onHour={chooseHour} onSound={chooseSound} onExport={exportSave} onImport={importSave} onClose={close} />
+        <Settings
+          importing={!!open.importing}
+          hour={hour}
+          soundOn={soundOn}
+          onHour={chooseHour}
+          onSound={chooseSound}
+          onExport={exportSave}
+          onImport={importSave}
+          onReset={() => replace([], [], 'Everything is reset', 'Pick your first habits again.')}
+          onClose={close}
+        />
       )}
       {report && (
         <Report

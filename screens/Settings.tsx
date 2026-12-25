@@ -23,10 +23,10 @@ const RULES = [
 
 type Props = {
   importing: boolean; hour: number | null; soundOn: boolean; onHour: (h: number | null) => void; onSound: (on: boolean) => void; onExport: () => void;
-  onImport: (text: string) => boolean; onClose: () => void;
+  onImport: (text: string) => boolean; onReset: () => void; onClose: () => void;
 };
-export function Settings({ importing, hour, soundOn, onHour, onSound, onExport, onImport, onClose }: Props) {
-  const [paste, setPaste] = useState<string | null>(importing ? '' : null);
+export function Settings({ importing, hour, soundOn, onHour, onSound, onExport, onImport, onReset, onClose }: Props) {
+  const [paste, setPaste] = useState<string | null>(importing ? '' : null), [sure, setSure] = useState(false);
   return (
     <Sheet title="Settings" onClose={onClose}>
       {close => (
@@ -62,6 +62,20 @@ export function Settings({ importing, hour, soundOn, onHour, onSound, onExport, 
                 />
                 <Button label="Load this save file" disabled={!paste.trim()} onPress={() => onImport(paste) && close()} />
               </>
+            )}
+          </Field>
+
+          <Field label="Reset" hint="Deletes every habit with its history, your level, your gold and all you bought. Export first if you may want it back.">
+            <Button kind="ghost" label="Reset everything" onPress={() => setSure(!sure)} />
+            {sure && (
+              <Button
+                kind="danger"
+                label="Yes, delete it all"
+                onPress={() => {
+                  onReset();
+                  close();
+                }}
+              />
             )}
           </Field>
 
