@@ -23,9 +23,9 @@ const RULES = [
 
 type Props = {
   importing: boolean; hour: number | null; soundOn: boolean; backup: string; onHour: (h: number | null) => void; onSound: (on: boolean) => void; onExport: () => void;
-  onImport: (text: string) => boolean; onFile: () => Promise<boolean>; onReset: () => void; onTour?: () => void; onClose: () => void;
+  onImport: (text: string) => boolean; onFile: () => Promise<boolean>; onFeedback: () => void; onReset: () => void; onTour?: () => void; onClose: () => void;
 };
-export function Settings({ importing, hour, soundOn, backup, onHour, onSound, onExport, onImport, onFile, onReset, onTour, onClose }: Props) {
+export function Settings({ importing, hour, soundOn, backup, onHour, onSound, onExport, onImport, onFile, onFeedback, onReset, onTour, onClose }: Props) {
   const [paste, setPaste] = useState<string | null>(importing ? '' : null), [sure, setSure] = useState(false);
   return (
     <Sheet title="Settings" onClose={onClose}>
@@ -64,6 +64,10 @@ export function Settings({ importing, hour, soundOn, backup, onHour, onSound, on
                 <Button kind={NATIVE ? 'primary' : 'ghost'} label="Load this text" disabled={!paste.trim()} onPress={() => onImport(paste) && close()} />
               </>
             )}
+          </Field>
+
+          <Field label="Feedback" hint="Something missing, or not working? This opens an email to contact@duulga.dev.">
+            <Button kind="ghost" label="Send feedback" onPress={onFeedback} />
           </Field>
 
           <Field label="Reset" hint="Deletes every habit with its history, your level, your gold and all you bought. Save a backup first if you may want it back.">

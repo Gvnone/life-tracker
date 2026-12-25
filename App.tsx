@@ -19,7 +19,7 @@ import {
   LEDS, mondayOf, needsBackup, parseBought, parseSave, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, setLifts, STATS, statLevel, stepOf,
   todayKey,
 } from './habits';
-import { buzz, HOURS, mayNotify, mute, openFile, planReminders, saveFile, sound, tickSound } from './phone';
+import { buzz, HOURS, mayNotify, mute, openFile, planReminders, saveFile, sound, tickSound, writeUs } from './phone';
 import { guess, type Preset, PRESETS } from './presets';
 import { battle, dayAt, type Fighter, type Fx, FX_MS, HIT_MS, MAX_WEEKS, type Moment, moment, MOMENT_MS, portrait, stall, title, year } from './scene';
 import { Editor, HabitSheet } from './screens/Habit';
@@ -361,6 +361,7 @@ function Tracker() {
     const text = await openFile();
     return text !== null && importSave(text);
   };
+  const feedback = () => writeUs().catch(() => say({ title: 'No mail app found', text: 'Write to contact@duulga.dev.', tone: C.hp }));
 
   // A year of days for the board, from your first Monday while it still fits.
   const days = useMemo(() => {
@@ -451,6 +452,7 @@ function Tracker() {
           onExport={exportSave}
           onImport={importSave}
           onFile={importFile}
+          onFeedback={feedback}
           onTour={fresh ? undefined : () => setTour(true)}
           onReset={() => replace([], [], 'Everything is reset', 'Pick your first habits again.')}
           onClose={close}

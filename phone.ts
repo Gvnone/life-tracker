@@ -1,7 +1,7 @@
 // What the phone itself does: buzzing, sounds and evening reminders. Nothing here may ever break the app.
 import { type AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
-import { LogBox, Platform, Share } from 'react-native';
+import { Linking, LogBox, Platform, Share } from 'react-native';
 import { type Habit, reminders } from './habits';
 import { NATIVE } from './theme';
 
@@ -56,6 +56,9 @@ export const openFile = () =>
     document.body.append(input); // Safari may forget one that isn't on the page
     input.click();
   });
+
+const MAIL = 'mailto:contact@duulga.dev?subject=Life%20tracker';
+export const writeUs = async () => void (NATIVE ? await Linking.openURL(MAIL) : location.assign(MAIL));
 
 const { ImpactFeedbackStyle: Hit, NotificationFeedbackType: Note } = Haptics;
 const BUZZ = {
