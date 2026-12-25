@@ -3,7 +3,7 @@ import { LedIcon } from '../board';
 import { addDays, type Game, type Habit, history, isPaused, rate, type Tally, weekday } from '../habits';
 import { guess } from '../presets';
 import { C, F, onPaint, STAT_INK } from '../theme';
-import { Button, dateText, DAY_NAMES, Head, Row, Screen, Stack, ts } from '../ui';
+import { Button, dateText, DAY_NAMES, Head, Row, Screen, spot, Stack, ts } from '../ui';
 
 export const schedule = (h: Pick<Habit, 'days' | 'times'>) =>
   h.times ? `${['Once', 'Twice'][h.times - 1] ?? `${h.times} times`} a week`
@@ -22,7 +22,8 @@ export function Habits({ game, habits, today, probe, onOpen, onAdd }: Props) {
   const week = DAY_NAMES.map((name, i) => ({ name, share: rate(fixed.filter(d => weekday(d.day) === i)) }));
   const known = week.filter((d): d is { name: string; share: number } => d.share !== null).sort((a, b) => b.share - a.share);
   const best = known[0], worst = known[known.length - 1];
-  const list = (paused: boolean) => habits.filter(h => isPaused(h, today) === paused).map(h => <Line key={h.id} habit={h} game={game} today={today} onOpen={() => onOpen(h.id)} />);
+  const list = (paused: boolean) => habits.filter(h => isPaused(h, today) === paused)
+    .map((h, i) => <View key={h.id} ref={i || paused ? undefined : spot('line')}><Line habit={h} game={game} today={today} onOpen={() => onOpen(h.id)} /></View>);
   const running = list(false), paused = list(true);
   return (
     <Screen>

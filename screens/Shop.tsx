@@ -3,7 +3,7 @@ import { ITEM_ART, PET_ART } from '../art';
 import { Dots } from '../board';
 import { BOMB_HIT, type Buy, type Game, type Item, LEDS, MAX_TOKENS, PETS, POTION_HP, PRICES } from '../habits';
 import { alpha, C, F, type Led, LED_INK, onPaint } from '../theme';
-import { cap, Chip, Head, Press, Price, Row, Screen, ts } from '../ui';
+import { cap, Chip, Head, Press, Price, Row, Screen, spot, ts } from '../ui';
 
 export type Pet = (typeof PETS)[number];
 // What each thing does, and why you can't use it right now if that is so.
@@ -32,7 +32,7 @@ export function Shop({ game, bought, led, pet, onBuy, onLed, onPet }: Props) {
       <Text style={ts.title} accessibilityRole="header">Spend your gold</Text>
       <Text style={ts.body}>Earned with quests, bosses and perfect weeks.</Text>
 
-      <View style={s.list}>
+      <View ref={spot('items')} style={s.list}>
         {ITEMS.map(i => (
           <Row key={i.item} art={<Dots art={ITEM_ART[i.item]} height={40} unlit={false} />} title={i.name} text={i.stop(game) || i.says(game)} right={price(i.item, i.name, i.stop(game))} />
         ))}
@@ -40,15 +40,17 @@ export function Shop({ game, bought, led, pet, onBuy, onLed, onPet }: Props) {
 
       <Head title="Companions" />
       <Text style={ts.body}>One of them can walk with you on the board.</Text>
-      {PETS.map(p => (
-        <Row
-          key={p}
-          art={<Dots art={PET_ART[p]} height={34} unlit={false} />}
-          title={cap(p)}
-          text={PET_SAYS[p]}
-          right={mine(p) ? <Chip label={pet === p ? 'With you' : 'Call'} role="checkbox" a11y={`${cap(p)} walks with you`} on={pet === p} onPress={() => onPet(pet === p ? '' : p)} /> : price(p, `the ${p}`)}
-        />
-      ))}
+      <View ref={spot('friends')} style={s.list}>
+        {PETS.map(p => (
+          <Row
+            key={p}
+            art={<Dots art={PET_ART[p]} height={34} unlit={false} />}
+            title={cap(p)}
+            text={PET_SAYS[p]}
+            right={mine(p) ? <Chip label={pet === p ? 'With you' : 'Call'} role="checkbox" a11y={`${cap(p)} walks with you`} on={pet === p} onPress={() => onPet(pet === p ? '' : p)} /> : price(p, `the ${p}`)}
+          />
+        ))}
+      </View>
 
       <Head title="Light colour" />
       <View style={s.leds} accessibilityRole="radiogroup">

@@ -30,9 +30,10 @@ import { Settings } from './screens/Settings';
 import { type Pet, Shop } from './screens/Shop';
 import { Start } from './screens/Start';
 import { Today } from './screens/Today';
+import { type Tab, Tour } from './screens/Tour';
 import { Workout } from './screens/Workout';
 import { C, F, type Led, LED_INK, motion, NATIVE, onPaint, paint, RANK_INK } from './theme';
-import { cap, Card, dateText, type Gain, Icon, list, low, type Note, plural, Press, Toast, WIDE } from './ui';
+import { cap, Card, dateText, type Gain, Icon, list, low, type Note, plural, Press, spot, Toast, WIDE } from './ui';
 
 const KEY = 'habits.v1';
 const SHOP = 'shop.v1'; // what was bought, as { bought }
@@ -41,7 +42,7 @@ const PET = 'pet.v1'; // the companion walking with you, '' for none
 const SEEN = 'seen.v1'; // the last day the app was open, for the reports
 const SOUND = 'sound.v1'; // 'off' when muted
 const REMIND = 'reminder.v1'; // the reminder hour, '' when off
-type Tab = 'today' | 'habits' | 'hero' | 'shop';
+const TOUR = 'tour.v1'; // 'seen' once the tour was taken or skipped
 const TABS: { key: Tab; label: string; icon: IconArt }[] = [
   { key: 'today', label: 'Today', icon: 'sword' }, { key: 'habits', label: 'Habits', icon: 'week' },
   { key: 'hero', label: 'Hero', icon: 'helm' }, { key: 'shop', label: 'Shop', icon: 'coin' },
@@ -75,6 +76,7 @@ function Tracker() {
   const [pet, setPet] = useState<Pet | ''>('');
   const [soundOn, setSoundOn] = useState(true);
   const [tab, setTab] = useState<Tab>('today');
+  const [tour, setTour] = useState(false); // wanted: it waits for a first habit and for anything else that is open
   const [day, setDay] = useState(''); // a past day picked on Today, '' for today itself
   const [probe, setProbe] = useState(-1); // the day under your finger on the year board
   const [open, setOpen] = useState<Open | null>(null);
@@ -94,7 +96,7 @@ function Tracker() {
   const hush = useCallback(() => setNotes(q => q.slice(1)), []);
 
   useEffect(() => {
-    AsyncStorage.multiGet([KEY, SHOP, REMIND, LED, SOUND, SEEN, PET]).then(([[, raw], [, shop], [, remind], [, color], [, sfx], [, last], [, friend]]) => {
+    AsyncStorage.multiGet([KEY, SHOP, REMIND, LED, SOUND, SEEN, PET, TOUR]).then(([[, raw], [, shop], [, remind], [, color], [, sfx], [, last], [, friend], [, toured]]) => {
       const now = todayKey();
       const saved = raw ? parseSave(raw, now) : []; // fills in what older versions didn't save
       const buys = shop ? parseBought(shop) : [];
@@ -110,6 +112,7 @@ function Tracker() {
       setPet(PETS.find(p => p === friend && owns(buys ?? [], p)) ?? '');
       setSoundOn(sfx !== 'off');
       mute(sfx === 'off');
+      setTour(toured !== 'seen');
       // The first screen is compared with the last visit, to tell what happened while the app was closed.
       if (saved && buys && isDay(last) && last < now) seen.current = { game: play(saved, last, buys), today: last };
       setLoaded(true);
@@ -243,6 +246,11 @@ function Tracker() {
     setDay('');
     setProbe(-1);
   };
+  const endTour = () => {
+    setTour(false);
+    AsyncStorage.setItem(TOUR, 'seen');
+    openTab('today');
+  };
   const change = (id: string, how: (h: Habit) => Habit) => setHabits(hs => hs.map(h => (h.id === id ? how(h) : h)));
   const count = (habit: Habit, on: string, n: number) => {
     const had = countOn(habit, on);
@@ -368,22 +376,23 @@ function Tracker() {
       `You have ${game.hp} of ${game.max} HP. ${!boss.max ? 'No boss this week' : boss.won ? `The ${boss.name} is beaten` : `The ${boss.name} has ${boss.hp} of ${boss.max} HP`}`,
     ];
   const at = open && 'id' in open ? habits.findIndex(h => h.id === open.id) : -1, habit = habits[at];
-  const close = () => setOpen(null);
+  const close = () => setOpen(null), touring = tour && !fresh && !open && !report && !card;
 
   return (
     <View style={s.screen}>
       {/* While something covers the page, Android's screen reader has to stay out of it (iOS and the web know from the panel itself). */}
-      <View style={s.grow} importantForAccessibility={open || report || card ? 'no-hide-descendants' : 'auto'}>
-        <View style={[s.board, { paddingTop: insets.top }]}>
+      <View ref={spot('root')} style={s.grow} importantForAccessibility={open || report || card ? 'no-hide-descendants' : 'auto'}>
+        <View ref={spot('board')} style={[s.board, { paddingTop: insets.top }]} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'}>
           <Board show={show} width={width} label={label} onTouch={tab === 'habits' && !fresh && !card ? (x, y) => setProbe(dayAt(days.length, x, y)) : undefined} />
         </View>
-        <View style={s.grow} key={fresh ? 'start' : tab}>
+        <View style={s.grow} key={fresh ? 'start' : tab} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'}>
           {fresh ? <Start hour={hour} onHour={chooseHour} onStart={start} onOwn={() => setOpen({ sheet: 'new' })} onLoad={() => setOpen({ sheet: 'settings', importing: true })} />
             : tab === 'today' ? <Today game={game} habits={habits} today={today} day={day || today} onDay={setDay} onCount={count} onLog={log} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
             : tab === 'habits' ? <Habits game={game} habits={habits} today={today} probe={days[probe] ?? null} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
             : tab === 'hero' ? <Hero game={game} onSettings={() => setOpen({ sheet: 'settings' })} />
             : <Shop game={game} bought={bought} led={led} pet={pet} onBuy={buy} onLed={pickLed} onPet={setPet} />}
         </View>
+        {touring && <Tour onTab={openTab} onClose={endTour} />}
         {!fresh && <TabBar tab={tab} onTab={openTab} width={width} bottom={insets.bottom} />}
       </View>
 
@@ -431,6 +440,7 @@ function Tracker() {
           onSound={chooseSound}
           onExport={exportSave}
           onImport={importSave}
+          onTour={fresh ? undefined : () => setTour(true)}
           onReset={() => replace([], [], 'Everything is reset', 'Pick your first habits again.')}
           onClose={close}
         />
@@ -487,7 +497,7 @@ function TabBar({ tab, onTab, width, bottom }: { tab: Tab; onTab: (t: Tab) => vo
 const makeStyles = () => StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   grow: { flex: 1 },
-  board: { alignItems: 'center' },
+  board: { alignItems: 'center', flexShrink: 1, overflow: 'hidden' }, // gives way to the tour in a low window
   tabs: { alignItems: 'center', backgroundColor: C.bg },
   tabLight: { position: 'absolute', top: 0, left: 0 },
   tabRow: { flexDirection: 'row' },

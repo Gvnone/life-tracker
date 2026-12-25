@@ -6,7 +6,7 @@ import {
 } from '../habits';
 import { guess } from '../presets';
 import { C, F, onPaint, STAT_INK } from '../theme';
-import { dateText, Float, Icon, Lamp, plural, Press, RoundButton, Row, Screen, Stack, ts, useNow } from '../ui';
+import { dateText, Float, Icon, Lamp, plural, Press, RoundButton, Row, Screen, spot, Stack, ts, useNow } from '../ui';
 
 type Props = {
   game: Game; habits: Habit[]; today: string; day: string; onDay: (day: string) => void; onCount: (h: Habit, day: string, n: number) => void;
@@ -17,17 +17,19 @@ type Props = {
 export function Today({ game, habits, today, day, onDay, onCount, onLog, onOpen, onAdd }: Props) {
   const active = habits.filter(h => h.done.includes(day) || (h.created <= day && !isPaused(h, day))), due = active.filter(h => isDue(h, day));
   const off = active.filter(h => !isDue(h, day) && !timesOn(h, day)); // a habit for any day stays put when a tick makes it count
-  const row = (h: Habit) => <Line key={h.id + day} habit={h} day={day} today={today} game={game} onCount={n => onCount(h, day, n)} onLog={() => onLog(h.id, day)} onOpen={() => onOpen(h.id)} />;
+  const row = (h: Habit) => <Line habit={h} day={day} today={today} game={game} onCount={n => onCount(h, day, n)} onLog={() => onLog(h.id, day)} onOpen={() => onOpen(h.id)} />;
   return (
     <Screen>
       <Plates game={game} />
       <Strip habits={habits} today={today} day={day} onDay={onDay} />
       <Quest game={game} due={due} today={today} day={day} onDay={onDay} />
-      {[...active.filter(h => !off.includes(h)), ...off].map(row)}
-      <Press onPress={onAdd} style={s.add} scale={0.98} accessibilityRole="button" accessibilityLabel="New habit">
-        <Icon name="add" size={22} color={C.led} />
-        <Text style={s.addText}>New habit</Text>
-      </Press>
+      {[...active.filter(h => !off.includes(h)), ...off].map((h, i) => <View key={h.id + day} ref={i ? undefined : spot('habit')}>{row(h)}</View>)}
+      <View ref={spot('add')}>
+        <Press onPress={onAdd} style={s.add} scale={0.98} accessibilityRole="button" accessibilityLabel="New habit">
+          <Icon name="add" size={22} color={C.led} />
+          <Text style={s.addText}>New habit</Text>
+        </Press>
+      </View>
     </Screen>
   );
 }
@@ -68,7 +70,7 @@ function Strip({ habits, today, day, onDay }: { habits: Habit[]; today: string; 
   const tall = Math.min(46, 10 * Math.max(2, ...days.map(d => d.due)));
   const label = (d: Tally) => `${d.day === today ? 'Today' : dateText(d.day)}, ${d.due ? `${d.done} of ${d.due} done` : 'nothing due'}`;
   return (
-    <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={s.strip}>
+    <View ref={spot('strip')} onLayout={e => setWidth(e.nativeEvent.layout.width)} style={s.strip}>
       {width > 0 && (
         <ScrollView
           ref={scroll}
@@ -118,7 +120,7 @@ function Quest({ game, due, today, day, onDay }: { game: Game; due: Habit[]; tod
   const time = minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
   const evening = now.getHours() >= 18, { xp, gold, hp } = game.reward, prize = `${xp} XP, ${gold} gold and ${hp} HP`;
   return (
-    <View style={s.quest}>
+    <View ref={spot('quest')} style={s.quest}>
       <View style={s.questTop}>
         <Text style={[ts.title, s.grow]} accessibilityRole="header">{game.restToday ? 'Rest day' : game.left ? `${game.left} to go` : 'Quest cleared'}</Text>
         {game.left > 0 && <Text style={ts.small}>{time} left</Text>}

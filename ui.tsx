@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { type ComponentProps, type ReactNode, useEffect, useReducer, useRef } from 'react';
 import {
   AccessibilityInfo, Animated, BackHandler, Easing, KeyboardAvoidingView, PanResponder, Pressable, type PressableProps, ScrollView,
-  type StyleProp, StyleSheet, Text, View, type ViewStyle,
+  type ScrollViewInstance, type StyleProp, StyleSheet, Text, View, type ViewInstance, type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -25,8 +25,15 @@ export const dateText = (day: string, o: Intl.DateTimeFormatOptions = { weekday:
   return new Date(y, m - 1, d).toLocaleDateString('en-GB', o);
 };
 
+// What the tour points at: these parts of the page put themselves in here, with `ref={spot('quest')}`.
+export type Spot = 'root' | 'board' | 'page' | 'habit' | 'quest' | 'strip' | 'add' | 'line' | 'stats' | 'bosses' | 'gear' | 'items' | 'friends';
+export const spots: { [name in Spot]?: ViewInstance | null } & { scroll?: ScrollViewInstance | null } = {};
+export const spot = (name: Spot) => (view: ViewInstance | null) => void (spots[name] = view);
+
 export const Screen = ({ children }: { children: ReactNode }) => (
-  <ScrollView contentContainerStyle={s.screen} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>{children}</ScrollView>
+  <ScrollView ref={v => void (spots.scroll = v)} contentContainerStyle={s.screen} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    <View ref={spot('page')}>{children}</View>
+  </ScrollView>
 );
 export const Head = ({ title, right }: { title: string; right?: ReactNode }) => (
   <View style={s.head}>

@@ -23,9 +23,9 @@ const RULES = [
 
 type Props = {
   importing: boolean; hour: number | null; soundOn: boolean; onHour: (h: number | null) => void; onSound: (on: boolean) => void; onExport: () => void;
-  onImport: (text: string) => boolean; onReset: () => void; onClose: () => void;
+  onImport: (text: string) => boolean; onReset: () => void; onTour?: () => void; onClose: () => void;
 };
-export function Settings({ importing, hour, soundOn, onHour, onSound, onExport, onImport, onReset, onClose }: Props) {
+export function Settings({ importing, hour, soundOn, onHour, onSound, onExport, onImport, onReset, onTour, onClose }: Props) {
   const [paste, setPaste] = useState<string | null>(importing ? '' : null), [sure, setSure] = useState(false);
   return (
     <Sheet title="Settings" onClose={onClose}>
@@ -80,6 +80,16 @@ export function Settings({ importing, hour, soundOn, onHour, onSound, onExport, 
           </Field>
 
           <Field label="How it works">
+            {onTour && (
+              <Button
+                kind="ghost"
+                label="Take the tour"
+                onPress={() => {
+                  onTour();
+                  close();
+                }}
+              />
+            )}
             {RULES.map(r => <Text key={r} style={ts.body}>{r}</Text>)}
           </Field>
         </View>
