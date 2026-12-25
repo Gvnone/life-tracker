@@ -4,7 +4,7 @@ import { LedIcon } from '../board';
 import {
   addDays, countOn, type Draft, EVERY_DAY, exercises, type Game, type Habit, history, isDue, isPaused, liftText, rate, span, STAT_KEYS, STATS, type Stat, weekday,
 } from '../habits';
-import { guess, PICKS } from '../presets';
+import { guess, PICKS, type Preset } from '../presets';
 import { C, F, glow, onPaint, STAT_HINT, STAT_INK } from '../theme';
 import { Button, Chip, dateText, Days, DAY_NAMES, Field, plural, RoundButton, Sheet, Trend, ts } from '../ui';
 import { schedule } from './Habits';
@@ -104,16 +104,25 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onEdit, onPaus
 }
 
 type EditorProps = {
-  habit?: Habit; first: boolean; last: boolean; onSave: (draft: Draft) => void; onMove: (by: number) => void; onRemove: () => void; onClose: () => void;
+  habit?: Habit; ideas: Preset[]; first: boolean; last: boolean; onSave: (draft: Draft) => void; onMove: (by: number) => void; onRemove: () => void; onClose: () => void;
 };
 // Makes a habit or changes one. The icon and the stat follow the name until you pick them yourself.
-export function Editor({ habit, first, last, onSave, onMove, onRemove, onClose }: EditorProps) {
+export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, onClose }: EditorProps) {
   const [name, setName] = useState(habit?.name ?? ''), field = useRef<TextInputInstance>(null), hint = guess(name);
   const [icon, setIcon] = useState(habit && (habit.icon ?? guess(habit.name).icon)), [stat, setStat] = useState<Stat | undefined>(habit?.stat);
   const [days, setDays] = useState(habit?.days ?? EVERY_DAY), [goal, setGoal] = useState(habit?.goal ? String(habit.goal) : ''), [unit, setUnit] = useState(habit?.unit ?? '');
   const [loose, setLoose] = useState(!!habit?.times), [times, setTimes] = useState(habit?.times ?? 3);
   const [kind, setKind] = useState(habit?.workout ? 'workout' : habit?.goal ? 'count' : 'once'), counted = kind === 'count', number = Math.floor(Number(goal.replace(/\D/g, '')));
   const mine = icon ?? hint.icon, trains = stat ?? hint.stat, ready = !!name.trim() && (!counted || (number > 1 && number <= 1_000_000));
+  const pick = (p: Preset) => {
+    setName(p.name);
+    setDays(p.days ?? EVERY_DAY);
+    setLoose(!!p.times);
+    setTimes(p.times ?? 3);
+    setKind(p.workout ? 'workout' : p.goal ? 'count' : 'once');
+    setGoal(p.goal ? String(p.goal) : '');
+    setUnit(p.unit ?? '');
+  };
   const save = (close: () => void) => {
     if (!ready) return;
     onSave({ name: name.trim(), stat: trains, icon: mine, days: loose ? EVERY_DAY : days, times: loose ? times : undefined, goal: counted ? number : undefined, unit: (counted && unit.trim()) || undefined, workout: kind === 'workout' || undefined });
@@ -135,6 +144,13 @@ export function Editor({ habit, first, last, onSave, onMove, onRemove, onClose }
             returnKeyType="done"
             accessibilityLabel="Name"
           />
+          {!name && ideas.length > 0 && (
+            <Field label="Or pick one" hint="You can still change it before you add it.">
+              <View style={s.chips}>
+                {ideas.map(p => <Chip key={p.name} label={p.name} on={false} role="button" onPress={() => pick(p)} />)}
+              </View>
+            </Field>
+          )}
 
           <Field label="Which days?" hint={loose ? 'Any days you like. It only costs HP once too few days are left.' : undefined}>
             <View style={s.chips} accessibilityRole="radiogroup">

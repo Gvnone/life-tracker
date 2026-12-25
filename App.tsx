@@ -20,7 +20,7 @@ import {
   todayKey,
 } from './habits';
 import { buzz, HOURS, mayNotify, mute, planReminders, sound, tickSound } from './phone';
-import { guess, type Preset } from './presets';
+import { guess, type Preset, PRESETS } from './presets';
 import { battle, dayAt, type Fighter, type Fx, FX_MS, HIT_MS, MAX_WEEKS, type Moment, moment, MOMENT_MS, portrait, stall, title, year } from './scene';
 import { Editor, HabitSheet } from './screens/Habit';
 import { Habits } from './screens/Habits';
@@ -409,6 +409,7 @@ function Tracker() {
       {(open?.sheet === 'new' || (open?.sheet === 'edit' && habit)) && (
         <Editor
           habit={habit}
+          ideas={habit || fresh ? [] : PRESETS.filter(p => !habits.some(h => h.name.toLowerCase() === p.name.toLowerCase()))} // the start screen has them too
           first={at === 0}
           last={at === habits.length - 1}
           onSave={d => (habit ? change(habit.id, h => edit(h, d, today)) : add([d]))}
