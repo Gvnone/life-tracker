@@ -20,6 +20,7 @@ A habit tracker for your phone that plays like a role-playing game. You are the 
 
 - **Any rhythm:** every day, only on some weekdays, a few times a week on whichever days suit you, or counting up to a goal (8 glasses, 10,000 steps). A "3 times a week" habit costs nothing until every day left is needed. Changing the days never re-scores the past.
 - **Workouts:** log sets, reps and weight as you go, with last time's numbers filled in. Finishing ticks the habit, a personal best hits the boss twice as hard, and every exercise shows its best and how it went over time.
+- **A timer:** "Meditate 10 minutes" counts down in big LED numbers, rings a bell and ticks itself. The time goes on while the phone is locked or the app is closed.
 - **Life happens:** pause a habit for a while and its streak waits. Forgot to tick something? Pick the day and fill it in.
 - **How it is going:** a light for every day of the last year, your last 30 days against the 30 before, your best and hardest weekday, and a calendar for every habit.
 - **Reports:** last week on your first visit of a new one, or what happened while you were away.

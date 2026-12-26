@@ -16,8 +16,8 @@ import type { IconArt } from './art';
 import { Board, LedIcon, type Show, WIPE_MS } from './board';
 import {
   addDays, BONUS, type Buy, countOn, create, daysBetween, type Draft, earliest, edit, EVERY_DAY, exercises, type Game, type Habit, history, isDay, isPaused, type Item,
-  LEDS, mondayOf, needsBackup, parseBought, parseSave, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, setLifts, STATS, statLevel, stepOf,
-  todayKey,
+  LEDS, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, setLifts, STATS, statLevel, stepOf,
+  timeLeft, type Timer, timeUp, todayKey,
 } from './habits';
 import { buzz, HOURS, mayNotify, mute, openFile, planReminders, saveFile, sound, tickSound, writeUs } from './phone';
 import { guess, type Preset, PRESETS } from './presets';
@@ -29,6 +29,7 @@ import { Report } from './screens/Report';
 import { Settings } from './screens/Settings';
 import { type Pet, Shop } from './screens/Shop';
 import { Start } from './screens/Start';
+import { Countdown } from './screens/Countdown';
 import { Today } from './screens/Today';
 import { type Tab, Tour } from './screens/Tour';
 import { Workout } from './screens/Workout';
@@ -43,13 +44,14 @@ const SEEN = 'seen.v1'; // the last day the app was open, for the reports
 const SOUND = 'sound.v1'; // 'off' when muted
 const REMIND = 'reminder.v1'; // the reminder hour, '' when off
 const BACKUP = 'backup.v1'; // the day of the last backup
+const TIMER = 'timer.v1'; // the timer that is on, '' for none
 const TOUR = 'tour.v1'; // 'seen' once the tour was taken or skipped
 const TABS: { key: Tab; label: string; icon: IconArt }[] = [
   { key: 'today', label: 'Today', icon: 'sword' }, { key: 'habits', label: 'Habits', icon: 'week' },
   { key: 'hero', label: 'Hero', icon: 'helm' }, { key: 'shop', label: 'Shop', icon: 'coin' },
 ];
 type Big = Omit<Moment, 'at' | 'hero'> & { title: string; gains?: Gain[]; lines: string[] };
-type Open = { sheet: 'habit' | 'edit'; id: string } | { sheet: 'new' } | { sheet: 'workout'; id: string; day: string } | { sheet: 'settings'; importing?: boolean };
+type Open = { sheet: 'habit' | 'edit' | 'timer'; id: string } | { sheet: 'new' } | { sheet: 'workout'; id: string; day: string } | { sheet: 'settings'; importing?: boolean };
 const owns = (bought: Buy[], item: string) => item === 'amber' || bought.some(b => b.item === item);
 const words = (lines: (string | false | 0 | null | undefined)[]) => lines.filter((l): l is string => !!l);
 
@@ -77,6 +79,7 @@ function Tracker() {
   const [pet, setPet] = useState<Pet | ''>('');
   const [soundOn, setSoundOn] = useState(true);
   const [backup, setBackup] = useState('');
+  const [timer, setTimer] = useState<Timer | null>(null);
   const [tab, setTab] = useState<Tab>('today');
   const [tour, setTour] = useState(false); // wanted: it waits for a first habit and for anything else that is open
   const [day, setDay] = useState(''); // a past day picked on Today, '' for today itself
@@ -98,9 +101,12 @@ function Tracker() {
   const hush = useCallback(() => setNotes(q => q.slice(1)), []);
 
   useEffect(() => {
-    AsyncStorage.multiGet([KEY, SHOP, REMIND, LED, SOUND, SEEN, PET, TOUR, BACKUP]).then(([[, raw], [, shop], [, remind], [, color], [, sfx], [, last], [, friend], [, toured], [, kept]]) => {
+    AsyncStorage.multiGet([KEY, SHOP, REMIND, LED, SOUND, SEEN, PET, TOUR, BACKUP, TIMER]).then(([[, raw], [, shop], [, remind], [, color], [, sfx], [, last], [, friend], [, toured], [, kept], [, clock]]) => {
       const now = todayKey();
-      const saved = raw ? parseSave(raw, now) : []; // fills in what older versions didn't save
+      const had = raw ? parseSave(raw, now) : [], ran = clock ? parseTimer(clock) : null; // fills in what older versions didn't save
+      // A timer that ended on an earlier day, while the app was closed, counts before that day is judged.
+      const late = !!ran && ran.day < now && !timeLeft(ran, Date.now()), saved = late && had ? had.map(h => timeUp(h, ran)) : had;
+      if (!late) setTimer(ran);
       const buys = shop ? parseBought(shop) : [];
       // Unreadable data is kept aside instead of being overwritten.
       if (saved) setHabits(saved);
@@ -138,6 +144,23 @@ function Tracker() {
   useEffect(() => {
     if (loaded) AsyncStorage.multiSet([[LED, led], [PET, pet], [SEEN, today]]);
   }, [led, pet, today, loaded]);
+  useEffect(() => {
+    if (loaded) AsyncStorage.setItem(TIMER, timer ? JSON.stringify(timer) : '');
+  }, [timer, loaded]);
+  // The time is up: the habit ticks itself, also when that happened while the app was closed.
+  useEffect(() => {
+    if (!loaded || timer?.since === undefined) return;
+    const t = setInterval(() => {
+      if (timeLeft(timer, Date.now())) return;
+      setTimer(null);
+      const h = habits.find(x => x.id === timer.id);
+      if (!h || timeUp(h, timer) === h) return; // deleted, or ticked by hand
+      count(h, timer.day, 1);
+      say({ title: 'Time is up', text: `${h.name} is ticked.` });
+      [0, 1500, 3000].forEach(ms => setTimeout(() => sound('bell'), ms));
+    }, 250);
+    return () => clearInterval(t);
+  }, [timer, habits, loaded]);
   // A tick can clear today's quest, so the reminders are planned again after every change (and on a new day).
   useEffect(() => {
     if (!loaded) return;
@@ -259,6 +282,7 @@ function Tracker() {
     const had = countOn(habit, on);
     act.current = { habit, day: on };
     buzz('light');
+    if (timer?.id === habit.id && timer.day === on) setTimer(null);
     change(habit.id, h => setCount(h, on, n));
     if (!n && had > stepOf(habit.goal ?? 1)) say({ title: `${habit.name} is back at 0`, undo: () => change(habit.id, h => setCount(h, on, had)) });
   };
@@ -267,7 +291,7 @@ function Tracker() {
     const id = Date.now().toString(36);
     setHabits(hs => [...hs, ...drafts.map((d, i) => create(d, `${id}${i}`, today))]);
   };
-  const start = (picked: Preset[]) => add(picked.map(p => ({ name: p.name, ...guess(p.name), days: p.days ?? EVERY_DAY, times: p.times, goal: p.goal, unit: p.unit, workout: p.workout })));
+  const start = (picked: Preset[]) => add(picked.map(p => ({ name: p.name, ...guess(p.name), days: p.days ?? EVERY_DAY, times: p.times, goal: p.goal, unit: p.unit, minutes: p.minutes, workout: p.workout })));
   const move = (id: string, by: number) =>
     setHabits(hs => {
       const i = hs.findIndex(h => h.id === id), j = i + by;
@@ -397,7 +421,7 @@ function Tracker() {
         </View>
         <View style={s.grow} key={fresh ? 'start' : tab} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'}>
           {fresh ? <Start hour={hour} onHour={chooseHour} onStart={start} onOwn={() => setOpen({ sheet: 'new' })} onLoad={() => setOpen({ sheet: 'settings', importing: true })} />
-            : tab === 'today' ? <Today game={game} habits={habits} today={today} day={day || today} onDay={setDay} onCount={count} onLog={log} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
+            : tab === 'today' ? <Today game={game} habits={habits} today={today} day={day || today} timer={timer} onDay={setDay} onCount={count} onLog={log} onTimer={id => setOpen({ sheet: 'timer', id })} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
             : tab === 'habits' ? <Habits game={game} habits={habits} today={today} probe={days[probe] ?? null} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
             : tab === 'hero' ? <Hero game={game} onSettings={() => setOpen({ sheet: 'settings' })} />
             : <Shop game={game} bought={bought} led={led} pet={pet} onBuy={buy} onLed={pickLed} onPet={setPet} />}
@@ -413,8 +437,20 @@ function Tracker() {
           today={today}
           onDay={d => (habit.workout ? log(habit.id, d) : count(habit, d, habit.done.includes(d) ? 0 : (habit.goal ?? 1)))}
           onLog={habit.workout && !isPaused(habit, today) ? () => log(habit.id, today) : undefined}
+          onTimer={habit.minutes && !isPaused(habit, today) && !habit.done.includes(today) ? () => setOpen({ sheet: 'timer', id: habit.id }) : undefined}
           onEdit={() => setOpen({ sheet: 'edit', id: habit.id })}
           onPause={() => change(habit.id, h => (isPaused(h, today) ? resume : pause)(h, today))}
+          onClose={close}
+        />
+      )}
+      {open?.sheet === 'timer' && habit?.minutes && (
+        <Countdown
+          habit={habit}
+          timer={timer?.id === habit.id ? timer : null}
+          other={habits.find(h => h.id === timer?.id && h !== habit)?.name}
+          today={today}
+          onTimer={setTimer}
+          onDone={() => count(habit, today, 1)}
           onClose={close}
         />
       )}

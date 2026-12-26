@@ -2,22 +2,34 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { LedIcon } from '../board';
 import {
-  addDays, countOn, daysBetween, earliest, type Game, type Habit, history, isDue, isPaused, STATS, stepOf, type Tally, ticksInWeek, timesOn,
+  addDays, countOn, daysBetween, earliest, type Game, type Habit, history, isDue, isPaused, STATS, stepOf, type Tally, ticksInWeek, timeLeft, type Timer, timesOn,
 } from '../habits';
 import { guess } from '../presets';
 import { C, F, onPaint, STAT_INK } from '../theme';
 import { dateText, Float, Icon, Lamp, plural, Press, RoundButton, Row, Screen, spot, Stack, ts, useNow } from '../ui';
 
 type Props = {
-  game: Game; habits: Habit[]; today: string; day: string; onDay: (day: string) => void; onCount: (h: Habit, day: string, n: number) => void;
-  onLog: (id: string, day: string) => void; onOpen: (id: string) => void; onAdd: () => void;
+  game: Game; habits: Habit[]; today: string; day: string; timer: Timer | null; onDay: (day: string) => void; onCount: (h: Habit, day: string, n: number) => void;
+  onLog: (id: string, day: string) => void; onTimer: (id: string) => void; onOpen: (id: string) => void; onAdd: () => void;
 };
 
 // What to do today, or on the past day picked in the strip.
-export function Today({ game, habits, today, day, onDay, onCount, onLog, onOpen, onAdd }: Props) {
+export function Today({ game, habits, today, day, timer, onDay, onCount, onLog, onTimer, onOpen, onAdd }: Props) {
   const active = habits.filter(h => h.done.includes(day) || (h.created <= day && !isPaused(h, day))), due = active.filter(h => isDue(h, day));
   const off = active.filter(h => !isDue(h, day) && !timesOn(h, day)); // a habit for any day stays put when a tick makes it count
-  const row = (h: Habit) => <Line habit={h} day={day} today={today} game={game} onCount={n => onCount(h, day, n)} onLog={() => onLog(h.id, day)} onOpen={() => onOpen(h.id)} />;
+  const row = (h: Habit) => (
+    <Line
+      habit={h}
+      day={day}
+      today={today}
+      game={game}
+      timer={timer?.id === h.id ? timer : null}
+      onCount={n => onCount(h, day, n)}
+      onLog={() => onLog(h.id, day)}
+      onTimer={() => onTimer(h.id)}
+      onOpen={() => onOpen(h.id)}
+    />
+  );
   return (
     <Screen>
       <Plates game={game} />
@@ -134,8 +146,10 @@ function Quest({ game, due, today, day, onDay }: { game: Game; due: Habit[]; tod
   );
 }
 
-type LineProps = { habit: Habit; day: string; today: string; game: Game; onCount: (n: number) => void; onLog: () => void; onOpen: () => void };
-function Line({ habit: h, day, today, game, onCount, onLog, onOpen }: LineProps) {
+type LineProps = {
+  habit: Habit; day: string; today: string; game: Game; timer: Timer | null; onCount: (n: number) => void; onLog: () => void; onTimer: () => void; onOpen: () => void;
+};
+function Line({ habit: h, day, today, game, timer, onCount, onLog, onTimer, onOpen }: LineProps) {
   const goal = h.goal ?? 1, value = countOn(h, day), on = h.done.includes(day), { streak, worth } = game.of[h.id], here = day === today;
   const [xp, setXp] = useState(0), was = useRef(on), due = isDue(h, day), times = timesOn(h, day), ticks = ticksInWeek(h, day), open = due || (!!times && ticks < times);
   useEffect(() => {
@@ -143,7 +157,10 @@ function Line({ habit: h, day, today, game, onCount, onLog, onOpen }: LineProps)
     was.current = on;
   }, [on, here]);
   const sets = h.workout ? (h.log?.[day] ?? []).reduce((n, e) => n + e.sets.length, 0) : 0;
+  // A timer is for today; on a past day the lamp just ticks.
+  const now = useNow(), timed = here && !on && !!h.minutes, left = timed && timer ? timeLeft(timer, now.getTime()) : 0;
   const facts = [
+    left > 0 && `${timer?.since === undefined ? 'Paused, ' : ''}${Math.ceil(left / 60_000)} min left`,
     sets > 0 && `${plural(sets, 'set')}${on ? '' : ', not finished'}`,
     goal > 1 && `${value.toLocaleString('en-GB')} of ${goal.toLocaleString('en-GB')}${h.unit ? ` ${h.unit}` : ''}`,
     times ? `${ticks} of ${times} this week${due && here && !on ? ', due today' : ''}` : !due && 'Day off',
@@ -164,10 +181,11 @@ function Line({ habit: h, day, today, game, onCount, onLog, onOpen }: LineProps)
           <View>
             <Lamp
               on={on}
-              value={value}
-              goal={goal}
-              label={h.workout && !on ? `Log ${h.name}` : goal > 1 ? `${h.name}, ${value} of ${goal}. ${on ? 'Clear' : `Add ${stepOf(goal)}`}` : h.name}
-              onPress={() => (h.workout && !on ? onLog() : onCount(on ? 0 : goal > 1 ? Math.min(goal, value + stepOf(goal)) : 1))}
+              value={left ? 16 * Math.max(0, 1 - left / (h.minutes! * 60_000)) : value}
+              goal={left ? 16 : goal}
+              icon={timed ? (left && timer?.since !== undefined ? 'timer-outline' : 'play') : undefined}
+              label={timed ? `Open the timer of ${h.name}` : h.workout && !on ? `Log ${h.name}` : goal > 1 ? `${h.name}, ${value} of ${goal}. ${on ? 'Clear' : `Add ${stepOf(goal)}`}` : h.name}
+              onPress={() => (timed ? onTimer() : h.workout && !on ? onLog() : onCount(on ? 0 : goal > 1 ? Math.min(goal, value + stepOf(goal)) : 1))}
             />
             {xp > 0 && <Float key={xp} text={`+${worth} XP`} style={s.xp} />}
           </View>

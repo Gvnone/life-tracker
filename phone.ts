@@ -78,6 +78,7 @@ const SFX = {
   tick4: require('./assets/sfx/tick4.wav'), tick5: require('./assets/sfx/tick5.wav'), tick6: require('./assets/sfx/tick6.wav'),
   hit: require('./assets/sfx/hit.wav'), crit: require('./assets/sfx/crit.wav'), clear: require('./assets/sfx/clear.wav'),
   fanfare: require('./assets/sfx/fanfare.wav'), coin: require('./assets/sfx/coin.wav'), hurt: require('./assets/sfx/hurt.wav'), ko: require('./assets/sfx/ko.wav'),
+  bell: require('./assets/sfx/bell.wav'),
 };
 export type Sfx = keyof typeof SFX;
 // Every tick of the day sounds a step higher than the one before.
@@ -103,6 +104,30 @@ export function sound(name: Sfx) {
   } catch {
     // a sound that can't play is never worth an error
   }
+}
+
+// Keeps the screen on, so you can hear the end of a timer, until you call what it returns.
+// shortcut: only on the web, and `expo start` does it on a phone; a real phone build needs expo-keep-awake.
+export function stayAwake() {
+  if (NATIVE || !navigator.wakeLock) return () => {};
+  let on = true, lock: WakeLockSentinel | undefined;
+  const ask = async () => { // the browser takes it back whenever the page is out of sight
+    if (document.hidden) return;
+    try {
+      const got = await navigator.wakeLock.request('screen');
+      if (on) lock = got;
+      else await got.release();
+    } catch {
+      // a low battery may refuse it: the timer goes on without
+    }
+  };
+  ask();
+  document.addEventListener('visibilitychange', ask);
+  return () => {
+    on = false;
+    document.removeEventListener('visibilitychange', ask);
+    lock?.release().catch(() => {});
+  };
 }
 
 export const HOURS = [19, 20, 21, 22]; // the evening reminder's choices

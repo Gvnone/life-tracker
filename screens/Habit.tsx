@@ -2,19 +2,19 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native';
 import { LedIcon } from '../board';
 import {
-  addDays, countOn, type Draft, EVERY_DAY, exercises, type Game, type Habit, history, isDue, isPaused, liftText, rate, span, STAT_KEYS, STATS, type Stat, weekday,
+  addDays, countOn, type Draft, EVERY_DAY, exercises, type Game, type Habit, history, isDue, isMinutes, isPaused, liftText, rate, span, STAT_KEYS, STATS, type Stat, weekday,
 } from '../habits';
-import { guess, PICKS, type Preset } from '../presets';
+import { guess, minutesIn, PICKS, type Preset } from '../presets';
 import { C, F, glow, onPaint, STAT_HINT, STAT_INK } from '../theme';
 import { Button, Chip, dateText, Days, DAY_NAMES, Field, plural, RoundButton, Sheet, Trend, ts } from '../ui';
 import { schedule } from './Habits';
 
 type Props = {
-  habit: Habit; game: Game; today: string; onDay: (day: string) => void; onLog?: () => void; onEdit: () => void; onPause: () => void; onClose: () => void;
+  habit: Habit; game: Game; today: string; onDay: (day: string) => void; onLog?: () => void; onTimer?: () => void; onEdit: () => void; onPause: () => void; onClose: () => void;
 };
 
 // One habit: its month, its numbers and what you can do with it.
-export function HabitSheet({ habit: h, game, today, onDay, onLog, onEdit, onPause, onClose }: Props) {
+export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdit, onPause, onClose }: Props) {
   const [month, setMonth] = useState(today.slice(0, 7)), { streak, best } = game.of[h.id], paused = isPaused(h, today);
   const share = rate(history([h], addDays(today, -30), 30)), first = `${month}-01`;
   const turn = (by: number) => setMonth(addDays(first, by > 0 ? 31 : -1).slice(0, 7));
@@ -35,6 +35,7 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onEdit, onPaus
           <Text style={ts.body}>
             {paused ? 'Paused. Your streak waits until you resume it.' : `${schedule(h)}. Trains ${STATS[h.stat].toLowerCase()}.`}
             {(h.goal ?? 1) > 1 && ` The goal is ${h.goal!.toLocaleString('en-GB')}${h.unit ? ` ${h.unit}` : ''} a day.`}
+            {!!h.minutes && ` The timer runs for ${plural(h.minutes, 'minute')}.`}
           </Text>
           <View style={s.facts}>
             {facts.map(([value, label]) => (
@@ -46,6 +47,7 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onEdit, onPaus
           </View>
 
           {onLog && <Button label={h.done.includes(today) ? 'Today’s workout' : 'Log today’s workout'} onPress={onLog} style={s.log} />}
+          {onTimer && <Button label="Open the timer" icon="timer-outline" onPress={onTimer} style={s.log} />}
           {lifts.map(({ name, best, days }) => {
             const open = shown === name, trend = days.slice(-10).map(d => (best.kg ? d.top.kg : d.top.reps));
             return (
@@ -112,20 +114,22 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
   const [icon, setIcon] = useState(habit && (habit.icon ?? guess(habit.name).icon)), [stat, setStat] = useState<Stat | undefined>(habit?.stat);
   const [days, setDays] = useState(habit?.days ?? EVERY_DAY), [goal, setGoal] = useState(habit?.goal ? String(habit.goal) : ''), [unit, setUnit] = useState(habit?.unit ?? '');
   const [loose, setLoose] = useState(!!habit?.times), [times, setTimes] = useState(habit?.times ?? 3);
-  const [kind, setKind] = useState(habit?.workout ? 'workout' : habit?.goal ? 'count' : 'once'), counted = kind === 'count', number = Math.floor(Number(goal.replace(/\D/g, '')));
-  const mine = icon ?? hint.icon, trains = stat ?? hint.stat, ready = !!name.trim() && (!counted || (number > 1 && number <= 1_000_000));
+  const [kind, setKind] = useState(habit?.workout ? 'workout' : habit?.minutes ? 'timer' : habit?.goal ? 'count' : 'once'), counted = kind === 'count', number = Math.floor(Number(goal.replace(/\D/g, '')));
+  const [mins, setMins] = useState(String(habit?.minutes ?? '')), timed = kind === 'timer', minutes = Number(mins.replace(/\D/g, ''));
+  const mine = icon ?? hint.icon, trains = stat ?? hint.stat, ready = !!name.trim() && (!counted || (number > 1 && number <= 1_000_000)) && (!timed || isMinutes(minutes));
   const pick = (p: Preset) => {
     setName(p.name);
     setDays(p.days ?? EVERY_DAY);
     setLoose(!!p.times);
     setTimes(p.times ?? 3);
-    setKind(p.workout ? 'workout' : p.goal ? 'count' : 'once');
+    setKind(p.workout ? 'workout' : p.minutes ? 'timer' : p.goal ? 'count' : 'once');
+    setMins(String(p.minutes ?? ''));
     setGoal(p.goal ? String(p.goal) : '');
     setUnit(p.unit ?? '');
   };
   const save = (close: () => void) => {
     if (!ready) return;
-    onSave({ name: name.trim(), stat: trains, icon: mine, days: loose ? EVERY_DAY : days, times: loose ? times : undefined, goal: counted ? number : undefined, unit: (counted && unit.trim()) || undefined, workout: kind === 'workout' || undefined });
+    onSave({ name: name.trim(), stat: trains, icon: mine, days: loose ? EVERY_DAY : days, times: loose ? times : undefined, goal: counted ? number : undefined, unit: (counted && unit.trim()) || undefined, minutes: timed ? minutes : undefined, workout: kind === 'workout' || undefined });
     close();
   };
   return (
@@ -164,12 +168,27 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
             ) : <Days days={days} onChange={setDays} />}
           </Field>
 
-          <Field label="How is it done?" hint={kind === 'workout' ? 'You log sets, reps and weight. Finishing ticks it, and a new best hits the boss twice as hard.' : undefined}>
+          <Field label="How is it done?" hint={kind === 'workout' ? 'You log sets, reps and weight. Finishing ticks it, and a new best hits the boss twice as hard.' : timed ? 'You start a timer. When the time is up, the habit ticks itself.' : undefined}>
             <View style={s.chips} accessibilityRole="radiogroup">
               <Chip label="Once" on={kind === 'once'} onPress={() => setKind('once')} style={s.wide} />
               <Chip label="Counting up" on={counted} onPress={() => setKind('count')} style={s.wide} />
+              <Chip
+                label="Timer"
+                on={timed}
+                onPress={() => {
+                  setKind('timer');
+                  if (!mins) setMins(String(minutesIn(name) ?? 10));
+                }}
+                style={s.wide}
+              />
               <Chip label="Workout" on={kind === 'workout'} onPress={() => setKind('workout')} style={s.wide} />
             </View>
+            {timed && (
+              <View style={[s.pair, s.middle]}>
+                <TextInput style={[ts.input, s.goal]} value={mins} onChangeText={setMins} placeholder="10" placeholderTextColor={C.ink3} keyboardType="number-pad" maxLength={3} accessibilityLabel="Minutes" />
+                <Text style={ts.body}>{minutes === 1 ? 'minute' : 'minutes'}{mins && !isMinutes(minutes) ? ', from 1 to 600' : ''}</Text>
+              </View>
+            )}
             {counted && (
               <View style={s.pair}>
                 <TextInput style={[ts.input, s.goal]} value={goal} onChangeText={setGoal} placeholder="8" placeholderTextColor={C.ink3} keyboardType="number-pad" maxLength={7} accessibilityLabel="Goal a day" />
@@ -244,6 +263,7 @@ const makeStyles = () => StyleSheet.create({
   form: { gap: 24 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pair: { flexDirection: 'row', gap: 8 },
+  middle: { alignItems: 'center' },
   times: { flexDirection: 'row', gap: 5 },
   time: { flex: 1, minWidth: 0, paddingHorizontal: 0 },
   goal: { width: 104 },

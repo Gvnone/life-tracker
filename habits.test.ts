@@ -1,9 +1,10 @@
 // Run with `npm test` (Node runs TypeScript directly).
 import { at, BIG, BOSS_ART, HERO_ART, ICONS, ITEM_ART, PET_ART, TINY, widthOf } from './art.ts';
 import {
-  addDays, BADGES, BOSSES, CLASSES, countOn, create, edit, history, isDue, mondayOf, needsBackup, parseBought, parseSave, pause, PETS, play, rankOf, rate, recap, reminders,
-  exercises, liftText, resume, setCount, setDays, setLifts, span, statLevel, STAT_KEYS, stepOf, ticksFor, todayKey, toggle, type Buy, type Habit,
+  addDays, BADGES, BOSSES, CLASSES, countOn, create, edit, EVERY_DAY, history, isDue, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PETS, play, rankOf, rate, recap, reminders,
+  exercises, liftText, resume, setCount, setDays, setLifts, span, statLevel, STAT_KEYS, stepOf, ticksFor, timeLeft, timeUp, todayKey, toggle, type Buy, type Habit,
 } from './habits.ts';
+import { minutesIn, PRESETS } from './presets.ts';
 
 const eq = (got: unknown, want: unknown) => {
   if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
@@ -239,6 +240,18 @@ const since = (created: string) => [{ ...trip[0], created }];
 eq([needsBackup(since('2026-12-01'), '', '2026-12-14'), needsBackup(since('2026-12-01'), '', '2026-12-15')], [false, true]);
 eq([needsBackup(since('2026-01-01'), '2026-12-02', '2026-12-15'), needsBackup(since('2026-01-01'), '2026-12-01', '2026-12-15')], [false, true]);
 eq([needsBackup(since('2026-12-10'), '2026-11-01', '2026-12-15'), needsBackup([], '2026-11-01', '2026-12-15')], [false, false]);
+
+// A timer: only the clock on the wall counts, a pause keeps what is left, and it ticks the day it was started, once.
+const sit = { ...create({ name: 'Sit', stat: 'WIS', days: EVERY_DAY, minutes: 10 }, 's', '2026-12-15') }, clock = { id: 's', day: '2026-12-15', left: 600_000, since: 1000 };
+eq([1000, 61_000, 601_000, 9e12, 0].map(t => timeLeft(clock, t)), [600_000, 540_000, 0, 0, 600_000]); // the last one: a phone clock set back
+eq(timeLeft({ ...clock, left: 5000, since: undefined }, 9e12), 5000);
+eq([timeUp(sit, clock).done, timeUp(timeUp(sit, clock), clock).done, timeUp({ ...sit, id: 'x' }, clock).done, timeUp({ ...sit, minutes: undefined }, clock).done], [['2026-12-15'], ['2026-12-15'], [], []]);
+eq([JSON.stringify(clock), JSON.stringify({ ...clock, since: undefined })].map(parseTimer), [clock, { id: 's', day: '2026-12-15', left: 600_000 }]);
+eq(['', '{', '[]', '{"id":"s"}', '{"id":"s","day":"x","left":1}', '{"id":"s","day":"2026-12-15","left":"1"}', '{"id":"s","day":"2026-12-15","left":1,"since":"now"}'].map(parseTimer), Array(7).fill(null));
+eq([parseSave(JSON.stringify([sit]), '2026-12-16')?.[0].minutes, ...[0, 601, 1.5, '10'].map(minutes => parseSave(JSON.stringify([{ ...sit, minutes }]), '2026-12-16'))], [10, null, null, null, null]);
+eq(edit(sit, { name: 'Sit', stat: 'WIS', days: EVERY_DAY }, '2026-12-16').minutes, undefined);
+eq(['Meditate 10 minutes', 'Study for an hour', 'Half an hour of piano', 'Run 30min', '1.5 hours of code', 'Read 10 pages', 'A mindful walk', 'Walk 5 miles', 'Sleep 20 hours'].map(minutesIn), [10, 60, 30, 30, 90, undefined, undefined, undefined, undefined]);
+eq(PRESETS.filter(p => p.minutes !== minutesIn(p.name)), []);
 
 // The LED pictures: everything has one, their rows are equally long and every letter has a colour.
 const art = { ...BOSS_ART, ...HERO_ART, ...PET_ART, ...ITEM_ART };

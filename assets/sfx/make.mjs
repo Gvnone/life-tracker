@@ -52,6 +52,7 @@ const SOUNDS = {
   fanfare: [...[392, 523, 659, 784].map(f => ({ f, ms: 90 })), { f: 1047, ms: 460 }],
   coin: [...[1047, 1319, 1568].map(f => ({ f, ms: 40, type: 'triangle', vol: 0.45 })), { f: 2093, ms: 220, type: 'triangle', vol: 0.4 }],
   hurt: [{ f: [330, 110], ms: 280, vol: 0.22 }],
+  bell: [{ f: 1047, ms: 1800, type: 'triangle', vol: 0.6 }], // a timer starts and ends with it
   ko: [...[523, 392, 330].map(f => ({ f, ms: 130 })), { f: [262, 131], ms: 480 }],
 };
 for (const [name, notes] of Object.entries(SOUNDS)) writeFileSync(new URL(`${name}.wav`, import.meta.url), wav(render(notes)));

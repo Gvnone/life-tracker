@@ -25,6 +25,8 @@ export type Habit = {
   goal?: number;
   unit?: string;
   counts?: Record<string, number>;
+  // A timed habit is done when its timer has run this long.
+  minutes?: number;
   // A workout keeps what you lifted, by day. Turning it into a plain habit leaves the log alone.
   workout?: boolean;
   log?: Record<string, Exercise[]>;
@@ -80,6 +82,13 @@ export function stepOf(goal: number) {
   return unit * [1, 2, 5, 10].find(n => n * unit >= fifth)!;
 }
 
+// The timer of a timed habit, for the day it was started. It has `left` milliseconds to go, counted from `since`; without `since` it is paused.
+// Only the clock on the wall counts, so it goes on while the phone is locked or the app is closed.
+export type Timer = { id: string; day: string; left: number; since?: number };
+export const timeLeft = (t: Timer, now: number) => (t.since === undefined ? t.left : Math.max(0, t.left - Math.max(0, now - t.since)));
+export const timeUp = (h: Habit, t: Timer) => (h.id === t.id && h.minutes && !h.done.includes(t.day) ? setCount(h, t.day, 1) : h);
+export const isMinutes = (n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 600;
+
 // Workouts. The sets are saved as you go, and count (as a best, or as last time's numbers) once the day is ticked.
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export function setLifts(h: Habit, day: string, name: string, sets: Lift[]): Habit {
@@ -115,11 +124,11 @@ export function setDays(h: Habit, days: number[], today: string, times?: number)
   return { ...rest, days, ...(times && { times }), was: was.some(w => w.to === today) ? was : [...was, before] };
 }
 // With `times`, `days` is every day.
-export type Draft = Pick<Habit, 'name' | 'stat' | 'icon' | 'goal' | 'unit' | 'times' | 'workout'> & { days: number[] };
+export type Draft = Pick<Habit, 'name' | 'stat' | 'icon' | 'goal' | 'unit' | 'times' | 'minutes' | 'workout'> & { days: number[] };
 export const create = ({ days, ...d }: Draft, id: string, today: string): Habit => ({ id, ...d, created: today, done: [], ...(days.length < 7 && { days }) });
 // Changes a habit. A day that is done stays done; a new goal only asks more, or less, of a today that isn't.
 export function edit(h: Habit, { days, times, ...d }: Draft, today: string): Habit {
-  const next = setDays({ ...h, goal: undefined, unit: undefined, workout: undefined, ...d }, days, today, times);
+  const next = setDays({ ...h, goal: undefined, unit: undefined, minutes: undefined, workout: undefined, ...d }, days, today, times);
   return setCount(next, today, h.done.includes(today) ? (next.goal ?? 1) : next.goal ? countOn(h, today) : 0);
 }
 // A paused habit keeps its history, XP and streak, and asks for nothing until you resume it.
@@ -404,6 +413,13 @@ const isExercise = (v: unknown): v is Exercise =>
   isObject(v) && typeof v.name === 'string' && !!v.name.trim() && Array.isArray(v.sets) && v.sets.length > 0 && v.sets.every(s => isObject(s) && isKg(s.kg) && isReps(s.reps));
 const tidy = (days: number[]) => [...new Set(days)].sort((a, b) => a - b);
 
+// Reads the timer that was on when the app closed.
+export function parseTimer(text: string): Timer | null {
+  const t = parse(text);
+  if (!isObject(t) || typeof t.id !== 'string' || !isDay(t.day) || !Number.isFinite(t.left) || !(t.since === undefined || Number.isFinite(t.since))) return null;
+  return t as Timer;
+}
+
 // Reads saved habits, from the phone's storage or a pasted save file, and fills in what older versions didn't save.
 // Anything else is refused (null), so a bad paste can't replace good data.
 export function parseSave(text: string, today: string): Habit[] | null {
@@ -412,7 +428,7 @@ export function parseSave(text: string, today: string): Habit[] | null {
   const habits: Habit[] = [];
   for (const item of list) {
     if (!isObject(item)) return null;
-    const { id, name, stat, icon, created, done, days, times, was, paused, goal, unit, counts, workout, log } = item;
+    const { id, name, stat, icon, created, done, days, times, was, paused, goal, unit, counts, minutes, workout, log } = item;
     if (typeof id !== 'string' || !id || typeof name !== 'string' || !name.trim() || !Array.isArray(done) || !done.every(isDay)) return null;
     const isPlan = (p: Record<string, unknown>) => (p.days === undefined || isWeek(p.days)) && (p.times === undefined || isTimes(p.times));
     if (!isPlan(item)) return null;
@@ -420,6 +436,7 @@ export function parseSave(text: string, today: string): Habit[] | null {
     if (paused !== undefined && !(Array.isArray(paused) && paused.every(b => isObject(b) && isDay(b.from) && (b.to === undefined || isDay(b.to))))) return null;
     if (goal !== undefined && !(Number.isInteger(goal) && (goal as number) > 1)) return null;
     if (counts !== undefined && !(isObject(counts) && Object.entries(counts).every(([d, n]) => isDay(d) && Number.isFinite(n) && (n as number) >= 0))) return null;
+    if (minutes !== undefined && !isMinutes(minutes)) return null;
     if (workout !== undefined && typeof workout !== 'boolean') return null;
     if (log !== undefined && !(isObject(log) && Object.entries(log).every(([d, l]) => isDay(d) && Array.isArray(l) && l.length > 0 && l.every(isExercise)))) return null;
     const ticks: string[] = [...new Set(done)].sort();
@@ -439,6 +456,7 @@ export function parseSave(text: string, today: string): Habit[] | null {
       ...(goal !== undefined && { goal: goal as number }),
       ...(typeof unit === 'string' && unit.trim() && { unit: unit.trim().slice(0, 12) }),
       ...(counts !== undefined && { counts: counts as Record<string, number> }),
+      ...(minutes !== undefined && { minutes: minutes as number }),
       ...(workout !== undefined && { workout: workout as boolean }),
       ...(log !== undefined && { log: log as Record<string, Exercise[]> }),
     });

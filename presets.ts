@@ -1,6 +1,6 @@
 // What a habit is about, guessed from its name, and some habits to start with.
 import type { IconArt } from './art';
-import type { Stat } from './habits';
+import { isMinutes, type Stat } from './habits.ts';
 
 // The first match wins, so the more telling words come first.
 const GUESSES: [words: RegExp, icon: IconArt, stat: Stat][] = [
@@ -33,6 +33,14 @@ export const guess = (name: string): { icon: IconArt; stat: Stat } => {
   return hit ? { icon: hit[1], stat: hit[2] } : { icon: 'star', stat: 'STR' };
 };
 
+// The time in a name, in minutes: "Meditate 10 minutes", "Study for an hour".
+export function minutesIn(name: string) {
+  const [, half, n, unit] = /(half )?(\d+(?:[.,]\d+)?|\ban?|\bone)[ -]?(min(?:ute)?s?|h(?:ou)?rs?|h)\b/i.exec(name) ?? [];
+  if (!n) return undefined;
+  const all = Math.round((parseFloat(n.replace(',', '.')) || 1) * (/^h/i.test(unit) ? 60 : 1) * (half ? 0.5 : 1));
+  return isMinutes(all) ? all : undefined;
+}
+
 // The icons to choose from for a habit; the rest of the set belongs to the app itself.
 export const PICKS: IconArt[] = [
   'star', 'dumbbell', 'shoe', 'ball', 'bike', 'heart', 'drop', 'apple', 'moon', 'sun', 'tooth', 'pill', 'book', 'bulb', 'code', 'chat', 'pen', 'music',
@@ -42,15 +50,15 @@ export const PICKS: IconArt[] = [
 // Exercises to pick from until you have your own.
 export const LIFTS = ['Squat', 'Bench press', 'Deadlift', 'Overhead press', 'Barbell row', 'Pull-up', 'Push-up', 'Leg press'];
 
-export type Preset = { name: string; days?: number[]; times?: number; goal?: number; unit?: string; workout?: boolean };
+export type Preset = { name: string; days?: number[]; times?: number; goal?: number; unit?: string; minutes?: number; workout?: boolean };
 export const PRESETS: Preset[] = [
   { name: 'Drink water', goal: 8, unit: 'glasses' },
   { name: 'Work out', times: 3, workout: true },
   { name: 'Read 10 pages' },
   { name: 'Go for a walk' },
   { name: 'Sleep before midnight' },
-  { name: 'Meditate 10 minutes' },
-  { name: 'Study for an hour', days: [0, 1, 2, 3, 4] },
+  { name: 'Meditate 10 minutes', minutes: 10 },
+  { name: 'Study for an hour', days: [0, 1, 2, 3, 4], minutes: 60 },
   { name: 'Learn a language' },
   { name: 'No phone in bed' },
   { name: 'Tidy up' },

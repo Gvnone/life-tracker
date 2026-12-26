@@ -9,10 +9,10 @@ export type Tab = 'today' | 'habits' | 'hero' | 'shop';
 // Every part of the app in the order of the tabs, and where to look.
 const STEPS: { tab: Tab; at: Spot; title: string; text: string }[] = [
   { tab: 'today', at: 'board', title: 'You against the boss', text: 'Every habit you tick is a blow. A new boss comes every Monday; beat it before the next one for XP and gold. Habits that train the stat it is weak to hit twice as hard.' },
-  { tab: 'today', at: 'habit', title: 'Tick what you did', text: 'Tap the lamp on the right for XP; a longer streak earns more. A habit that counts takes a tap for each glass or page, and a workout asks for your sets, reps and weight.' },
+  { tab: 'today', at: 'habit', title: 'Tick what you did', text: 'Tap the lamp on the right for XP; a longer streak earns more. A habit that counts takes a tap for each glass or page, one with a play sign opens a timer, and a workout asks for your sets, reps and weight.' },
   { tab: 'today', at: 'quest', title: 'Clear the day', text: `Finish everything that is due for ${QUEST_XP} XP, ${QUEST_GOLD} gold and ${HEAL_HP} HP. At midnight each habit left undone costs ${MISS_HP} HP, and at 0 HP you are knocked out.` },
   { tab: 'today', at: 'strip', title: 'Forgot to tick?', text: 'Tap the day here and fill it in. It counts as if you had done it that day.' },
-  { tab: 'today', at: 'add', title: 'Add more habits', text: 'Pick a prepared one or write your own: on fixed days or a few times a week, done once, counting up, or as a workout.' },
+  { tab: 'today', at: 'add', title: 'Add more habits', text: 'Pick a prepared one or write your own: on fixed days or a few times a week, done once, counting up, with a timer, or as a workout.' },
   { tab: 'habits', at: 'board', title: 'Your year in lights', text: 'A light for every day; touch one to look back. Below it you see how your last 30 days went and which weekday is the hardest.' },
   { tab: 'habits', at: 'line', title: 'Open a habit', text: 'Tap one for its streak and its calendar, where you can fix any day. There you also pause it, or change, move or delete it with the pencil.' },
   { tab: 'hero', at: 'stats', title: 'Grow your hero', text: `Every habit trains a stat, and each stat level is a bonus from the next day on. At level ${CLASS_LEVEL} your best stat gives you a class. Every 10 levels bring a new rank.` },

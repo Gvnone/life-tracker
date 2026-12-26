@@ -212,9 +212,9 @@ const ring = (r: number, from: number, to: number, count: number) =>
     const a = ((from + i) / count) * 2 * Math.PI - Math.PI / 2;
     return dot(28 + r * Math.cos(a), 28 + r * Math.sin(a));
   }).join('');
-type LampProps = { on: boolean; value?: number; goal?: number; onPress: () => void; label: string };
-// The big arcade button that ticks a habit. Its ring of LEDs shows how far a counted habit is; done, the whole lamp lights up.
-export function Lamp({ on, value = 0, goal = 1, onPress, label }: LampProps) {
+type LampProps = { on: boolean; value?: number; goal?: number; icon?: IconName; onPress: () => void; label: string };
+// The big arcade button that ticks a habit. Its ring of LEDs shows how far a counted habit or a timer is; done, the whole lamp lights up.
+export function Lamp({ on, value = 0, goal = 1, icon, onPress, label }: LampProps) {
   const pop = useRef(new Animated.Value(1)).current, was = useRef(on);
   useEffect(() => {
     if (on && !was.current && !motion.calm) {
@@ -238,7 +238,7 @@ export function Lamp({ on, value = 0, goal = 1, onPress, label }: LampProps) {
         {lit > 0 && <Path d={ring(25, 0, lit, count)} stroke={C.led} strokeWidth={3.4} strokeLinecap="round" />}
       </Svg>
       <Animated.View style={[s.lampFace, on && s.lampOn, { transform: [{ scale: pop }] }]}>
-        {on ? <Icon name="checkmark-sharp" size={24} color={C.ledInk} /> : value > 0 ? <Text style={s.lampText}>{value > 999 ? `${Math.round(value / 100) / 10}K` : value}</Text> : null}
+        {on ? <Icon name="checkmark-sharp" size={24} color={C.ledInk} /> : icon ? <Icon name={icon} size={20} color={C.led} /> : value > 0 ? <Text style={s.lampText}>{value > 999 ? `${Math.round(value / 100) / 10}K` : value}</Text> : null}
       </Animated.View>
     </Press>
   );
