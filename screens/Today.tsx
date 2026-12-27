@@ -4,9 +4,10 @@ import { LedIcon } from '../board';
 import {
   addDays, countOn, daysBetween, earliest, type Game, type Habit, history, isDue, isPaused, STATS, stepOf, type Tally, ticksInWeek, timeLeft, type Timer, timesOn,
 } from '../habits';
+import { dateText, tr } from '../lang';
 import { guess } from '../presets';
 import { C, F, onPaint, STAT_INK } from '../theme';
-import { dateText, Float, Icon, Lamp, plural, Press, RoundButton, Row, Screen, spot, Stack, ts, useNow } from '../ui';
+import { Float, Icon, Lamp, plural, Press, RoundButton, Row, Screen, spot, Stack, ts, useNow } from '../ui';
 
 type Props = {
   game: Game; habits: Habit[]; today: string; day: string; timer: Timer | null; onDay: (day: string) => void; onCount: (h: Habit, day: string, n: number) => void;
@@ -37,9 +38,9 @@ export function Today({ game, habits, today, day, timer, onDay, onCount, onLog, 
       <Quest game={game} due={due} today={today} day={day} onDay={onDay} />
       {[...active.filter(h => !off.includes(h)), ...off].map((h, i) => <View key={h.id + day} ref={i ? undefined : spot('habit')}>{row(h)}</View>)}
       <View ref={spot('add')}>
-        <Press onPress={onAdd} style={s.add} scale={0.98} accessibilityRole="button" accessibilityLabel="New habit">
+        <Press onPress={onAdd} style={s.add} scale={0.98} accessibilityRole="button" accessibilityLabel={tr('New habit')}>
           <Icon name="add" size={22} color={C.led} />
-          <Text style={s.addText}>New habit</Text>
+          <Text style={s.addText}>{tr('New habit')}</Text>
         </Press>
       </View>
     </Screen>
@@ -52,21 +53,21 @@ function Plates({ game }: { game: Game }) {
   return (
     <View style={s.plates}>
       <View style={s.grow}>
-        <Text style={ts.label}>Level {game.level}{game.class ? ` ${game.class}` : ''}</Text>
-        <Text style={ts.small}>{game.hp} of {game.max} HP</Text>
-        <Text style={ts.small}>{game.next - game.into} XP to go</Text>
+        <Text style={ts.label}>{game.class ? tr`Level ${game.level} ${tr(game.class)}` : tr`Level ${game.level}`}</Text>
+        <Text style={ts.small}>{tr`${game.hp} of ${game.max} HP`}</Text>
+        <Text style={ts.small}>{tr`${game.next - game.into} XP to go`}</Text>
       </View>
       <View style={[s.grow, s.right]}>
-        <Text style={ts.label}>{boss.max ? boss.name : 'No boss yet'}</Text>
+        <Text style={ts.label}>{boss.max ? tr(boss.name) : tr('No boss yet')}</Text>
         {boss.max > 0 && !boss.won ? (
           <>
-            <Text style={ts.small}>{boss.hp} of {boss.max} HP</Text>
-            <Text style={ts.small}>Weak to <Text style={{ color: STAT_INK[boss.weak], fontFamily: F.semi }}>{STATS[boss.weak].toLowerCase()}</Text></Text>
+            <Text style={ts.small}>{tr`${boss.hp} of ${boss.max} HP`}</Text>
+            <Text style={ts.small}>{tr('Weak to')} <Text style={{ color: STAT_INK[boss.weak], fontFamily: F.semi }}>{tr(STATS[boss.weak]).toLowerCase()}</Text></Text>
           </>
         ) : (
           <>
-            {boss.won && <Text style={ts.small}>Beaten</Text>}
-            <Text style={ts.small}>Next one on Monday</Text>
+            {boss.won && <Text style={ts.small}>{tr('Beaten')}</Text>}
+            <Text style={ts.small}>{tr('Next one on Monday')}</Text>
           </>
         )}
       </View>
@@ -80,7 +81,7 @@ function Strip({ habits, today, day, onDay }: { habits: Habit[]; today: string; 
   const old = daysBetween(earliest([today, ...habits.flatMap(h => [h.created, h.done[0] ?? today])]), today) + 1;
   const days = history(habits, addDays(today, 1 - Math.min(28, Math.max(7, old))), Math.min(28, Math.max(7, old)));
   const tall = Math.min(46, 10 * Math.max(2, ...days.map(d => d.due)));
-  const label = (d: Tally) => `${d.day === today ? 'Today' : dateText(d.day)}, ${d.due ? `${d.done} of ${d.due} done` : 'nothing due'}`;
+  const label = (d: Tally) => `${d.day === today ? tr('Today') : dateText(d.day)}, ${d.due ? tr`${d.done} of ${d.due} done` : tr('nothing due')}`;
   return (
     <View ref={spot('strip')} onLayout={e => setWidth(e.nativeEvent.layout.width)} style={s.strip}>
       {width > 0 && (
@@ -103,7 +104,7 @@ function Strip({ habits, today, day, onDay }: { habits: Habit[]; today: string; 
                 accessibilityLabel={label(d)}
               >
                 <Stack due={d.due} done={d.done} height={tall} />
-                <Text style={[s.dayText, on && { color: C.ink }]}>{d.day === today ? 'Today' : dateText(d.day, { weekday: 'short' })}</Text>
+                <Text style={[s.dayText, on && { color: C.ink }]}>{d.day === today ? tr('Today|day') : dateText(d.day, { weekday: 'short' })}</Text>
               </Pressable>
             );
           })}
@@ -119,29 +120,29 @@ function Quest({ game, due, today, day, onDay }: { game: Game; due: Habit[]; tod
     return (
       <View style={s.quest}>
         <View style={s.questTop}>
-          <Text style={[ts.title, s.grow]} accessibilityRole="header">{day === addDays(today, -1) ? 'Yesterday' : dateText(day, { weekday: 'long', day: 'numeric', month: 'short' })}</Text>
-          <Press onPress={() => onDay(today)} style={s.back} accessibilityRole="button" accessibilityLabel="Back to today">
-            <Text style={s.backText}>Back to today</Text>
+          <Text style={[ts.title, s.grow]} accessibilityRole="header">{day === addDays(today, -1) ? tr('Yesterday') : dateText(day, { weekday: 'long', day: 'numeric', month: 'short' })}</Text>
+          <Press onPress={() => onDay(today)} style={s.back} accessibilityRole="button" accessibilityLabel={tr('Back to today')}>
+            <Text style={s.backText}>{tr('Back to today')}</Text>
           </Press>
         </View>
-        <Text style={ts.body}>Tick what you did but forgot to mark. It counts as if you had done it that day.</Text>
+        <Text style={ts.body}>{tr('Tick what you did but forgot to mark. It counts as if you had done it that day.')}</Text>
       </View>
     );
   }
   const [y, m, d] = today.split('-').map(Number), minutes = Math.max(0, Math.ceil((new Date(y, m - 1, d + 1).getTime() - now.getTime()) / 60_000));
-  const time = minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
-  const evening = now.getHours() >= 18, { xp, gold, hp } = game.reward, prize = `${xp} XP, ${gold} gold and ${hp} HP`;
+  const time = minutes >= 60 ? tr`${Math.floor(minutes / 60)} h ${minutes % 60} min` : tr`${minutes} min`;
+  const evening = now.getHours() >= 18, { xp, gold, hp } = game.reward, prize = tr`${xp} XP, ${gold} gold and ${hp} HP`;
   return (
     <View ref={spot('quest')} style={s.quest}>
       <View style={s.questTop}>
-        <Text style={[ts.title, s.grow]} accessibilityRole="header">{game.restToday ? 'Rest day' : game.left ? `${game.left} to go` : 'Quest cleared'}</Text>
-        {game.left > 0 && <Text style={ts.small}>{time} left</Text>}
+        <Text style={[ts.title, s.grow]} accessibilityRole="header">{game.restToday ? tr('Rest day') : game.left ? tr`${game.left} to go` : tr('Quest cleared')}</Text>
+        {game.left > 0 && <Text style={ts.small}>{tr`${time} left`}</Text>}
       </View>
-      {game.restToday ? <Text style={ts.body}>Nothing is due. Anything you tick anyway still earns XP.</Text>
-        : !game.left ? <Text style={ts.body}>Worth {prize}. The next one starts in {time}.</Text>
-        : evening && game.danger ? <Text style={[ts.body, { color: C.hp }]}>What you leave undone costs {game.danger} HP at midnight.</Text>
-        : evening && game.tokens ? <Text style={ts.body}>Your rest token covers what you leave undone tonight.</Text>
-        : <Text style={ts.body}>{due.length === 1 ? 'Do it' : 'Finish them all'} for {prize}.</Text>}
+      {game.restToday ? <Text style={ts.body}>{tr('Nothing is due. Anything you tick anyway still earns XP.')}</Text>
+        : !game.left ? <Text style={ts.body}>{tr`Worth ${prize}. The next one starts in ${time}.`}</Text>
+        : evening && game.danger ? <Text style={[ts.body, { color: C.hp }]}>{tr`What you leave undone costs ${game.danger} HP at midnight.`}</Text>
+        : evening && game.tokens ? <Text style={ts.body}>{tr('Your rest token covers what you leave undone tonight.')}</Text>
+        : <Text style={ts.body}>{due.length === 1 ? tr`Do it for ${prize}.` : tr`Finish them all for ${prize}.`}</Text>}
     </View>
   );
 }
@@ -159,32 +160,33 @@ function Line({ habit: h, day, today, game, timer, onCount, onLog, onTimer, onOp
   const sets = h.workout ? (h.log?.[day] ?? []).reduce((n, e) => n + e.sets.length, 0) : 0;
   // A timer is for today; on a past day the lamp just ticks.
   const now = useNow(), timed = here && !on && !!h.minutes, left = timed && timer ? timeLeft(timer, now.getTime()) : 0;
+  const week = tr`${ticks} of ${times ?? 0} this week`;
   const facts = [
-    left > 0 && `${timer?.since === undefined ? 'Paused, ' : ''}${Math.ceil(left / 60_000)} min left`,
-    sets > 0 && `${plural(sets, 'set')}${on ? '' : ', not finished'}`,
-    goal > 1 && `${value.toLocaleString('en-GB')} of ${goal.toLocaleString('en-GB')}${h.unit ? ` ${h.unit}` : ''}`,
-    times ? `${ticks} of ${times} this week${due && here && !on ? ', due today' : ''}` : !due && 'Day off',
-    here && (streak > 1 ? `${streak}-day streak` : goal > 1 || times || !due ? '' : streak ? 'Streak started' : 'Starts a streak'),
+    left > 0 && (timer?.since === undefined ? tr`Paused, ${Math.ceil(left / 60_000)} min left` : tr`${Math.ceil(left / 60_000)} min left`),
+    sets > 0 && (on ? plural(sets, 'set') : tr`${plural(sets, 'set')}, not finished`),
+    goal > 1 && `${tr`${value.toLocaleString('en-GB')} of ${goal.toLocaleString('en-GB')}`}${h.unit ? ` ${h.unit}` : ''}`,
+    times ? (due && here && !on ? tr`${week}, due today` : week) : !due && tr('Day off'),
+    here && (streak > 1 ? tr`${streak}-day streak` : goal > 1 || times || !due ? '' : streak ? tr('Streak started') : tr('Starts a streak')),
   ].filter(Boolean).join(', ');
   const boost = here && open && !on && h.stat === game.boss.weak && game.boss.max > 0 && !game.boss.won;
   return (
     <Row
       art={<LedIcon name={h.icon ?? guess(h.name).icon} color={STAT_INK[h.stat]} size={38} dim={on ? 1 : 0.5} unlit={false} />}
       title={h.name}
-      text={boost ? <>{facts}{facts && ', '}<Text style={{ color: STAT_INK[h.stat] }}>{'double\u00a0damage'}</Text></> : facts}
+      text={boost ? <>{facts}{facts && ', '}<Text style={{ color: STAT_INK[h.stat] }}>{tr('double damage').replace(/ /g, '\u00a0')}</Text></> : facts}
       quiet={!open && !on}
       onPress={onOpen}
-      label={`${h.name}. ${facts}${boost ? ', double damage' : ''}. Open`}
+      label={`${h.name}. ${facts}${boost ? `, ${tr('double damage')}` : ''}. ${tr('Open')}`}
       right={
         <>
-          {goal > 1 && value > 0 && <RoundButton icon="remove" label={`Take ${stepOf(goal)} off ${h.name}`} onPress={() => onCount(Math.max(0, value - stepOf(goal)))} />}
+          {goal > 1 && value > 0 && <RoundButton icon="remove" label={tr`Take ${stepOf(goal)} off ${h.name}`} onPress={() => onCount(Math.max(0, value - stepOf(goal)))} />}
           <View>
             <Lamp
               on={on}
               value={left ? 16 * Math.max(0, 1 - left / (h.minutes! * 60_000)) : value}
               goal={left ? 16 : goal}
               icon={timed ? (left && timer?.since !== undefined ? 'timer-outline' : 'play') : undefined}
-              label={timed ? `Open the timer of ${h.name}` : h.workout && !on ? `Log ${h.name}` : goal > 1 ? `${h.name}, ${value} of ${goal}. ${on ? 'Clear' : `Add ${stepOf(goal)}`}` : h.name}
+              label={timed ? tr`Open the timer of ${h.name}` : h.workout && !on ? tr`Log ${h.name}` : goal > 1 ? tr`${h.name}, ${value} of ${goal}. ${on ? tr('Clear') : tr`Add ${stepOf(goal)}`}` : h.name}
               onPress={() => (timed ? onTimer() : h.workout && !on ? onLog() : onCount(on ? 0 : goal > 1 ? Math.min(goal, value + stepOf(goal)) : 1))}
             />
             {xp > 0 && <Float key={xp} text={`+${worth} XP`} style={s.xp} />}

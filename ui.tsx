@@ -7,22 +7,18 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { LedIcon } from './board';
+import { DAY_NAMES, dayName, lang, tr } from './lang';
 import { alpha, C, F, glow, motion, NATIVE, onPaint } from './theme';
 
 export const Icon = Ionicons;
 export type IconName = ComponentProps<typeof Ionicons>['name'];
-export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-export const plural = (n: number, word: string) => `${n.toLocaleString('en-GB')} ${word}${n === 1 ? '' : 's'}`;
+// "1 habit", "5 habits"; Mongolian words stay the same after a number.
+export const plural = (n: number, word: string) => `${n.toLocaleString('en-GB')} ${lang === 'mn' ? tr(word) : `${word}${n === 1 ? '' : 's'}`}`;
 export const cap = (w: string) => w[0].toUpperCase() + w.slice(1);
 export const low = (w: string) => w[0].toLowerCase() + w.slice(1);
 export const list = (words: (string | false | 0 | null | undefined)[]) => {
-  const all = words.filter(Boolean);
-  return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : String(all[0] ?? '');
-};
-// A day key as people say it: "Tuesday 22 December".
-export const dateText = (day: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => {
-  const [y, m, d] = day.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-GB', o);
+  const all = words.filter((w): w is string => !!w);
+  return all.length > 1 ? tr`${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : (all[0] ?? '');
 };
 
 // What the tour points at: these parts of the page put themselves in here, with `ref={spot('quest')}`.
@@ -156,10 +152,10 @@ export const Days = ({ days, onChange }: { days: number[]; onChange: (days: numb
       return (
         <Chip
           key={name}
-          label={name[0]}
+          label={dayName(i, 1)}
           on={on}
           role="checkbox"
-          a11y={`Due on ${name}`}
+          a11y={tr`Due on ${dayName(i)}`}
           disabled={on && days.length === 1}
           onPress={() => onChange(on ? days.filter(d => d !== i) : [...days, i].sort((a, b) => a - b))}
           style={s.day}
@@ -312,7 +308,7 @@ export function Sheet({ title, onClose, onOpen, left, right, children }: SheetPr
   return (
     <View style={s.overlay}>
       <Animated.View style={[s.backdrop, { opacity: a }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel="Close" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel={tr('Close')} />
       </Animated.View>
       <KeyboardAvoidingView behavior="padding" style={s.sheetWrap} pointerEvents="box-none">
         <Animated.View
@@ -328,7 +324,7 @@ export function Sheet({ title, onClose, onOpen, left, right, children }: SheetPr
               {left}
               <Text style={s.sheetTitle} accessibilityRole="header" numberOfLines={2}>{title}</Text>
               {right}
-              <RoundButton icon="close" label="Close" onPress={close} />
+              <RoundButton icon="close" label={tr('Close')} onPress={close} />
             </View>
           </View>
           <ScrollView style={s.sheetScroll} contentContainerStyle={s.sheetBody} keyboardShouldPersistTaps="handled" bounces={false}>
@@ -365,9 +361,9 @@ export function Toast({ note, top, onClose }: { note: Note; top: number; onClose
             }}
             style={s.undo}
             accessibilityRole="button"
-            accessibilityLabel={`Undo: ${note.title}`}
+            accessibilityLabel={tr`Undo: ${note.title}`}
           >
-            <Text style={s.undoText}>Undo</Text>
+            <Text style={s.undoText}>{tr('Undo')}</Text>
           </Press>
         )}
       </Animated.View>
@@ -390,7 +386,7 @@ export function Card({ title, lines, gains = [], tone, top, onClose }: CardProps
       onPress={onClose}
       accessibilityViewIsModal
       accessibilityRole="button"
-      accessibilityLabel={`${said} Continue`}
+      accessibilityLabel={`${said} ${tr('Continue')}`}
     >
       <View style={s.cardBody}>
         <Text style={[s.cardTitle, { color: tone }]}>{title}</Text>
@@ -406,15 +402,15 @@ export function Card({ title, lines, gains = [], tone, top, onClose }: CardProps
         )}
         {lines.map(l => <Text key={l} style={s.cardLine}>{l}</Text>)}
       </View>
-      <Text style={s.cardGo}>Tap to continue</Text>
+      <Text style={s.cardGo}>{tr('Tap to continue')}</Text>
     </Pressable>
   );
 }
 
 const fill = { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } as const;
 export const WIDE = 560; // the widest the app gets on a tablet or a desktop
-// Text styles the screens share. They never use the LED colour, so they don't change with it.
-export const ts = StyleSheet.create({
+// Text styles the screens share.
+const makeTexts = () => StyleSheet.create({
   title: { fontFamily: F.title, fontSize: 32, lineHeight: 37, letterSpacing: -0.6, color: C.ink },
   body: { fontFamily: F.body, fontSize: 15.5, lineHeight: 22, color: C.ink2 },
   small: { fontFamily: F.body, fontSize: 13.5, lineHeight: 18, color: C.ink2 },
@@ -425,6 +421,8 @@ export const ts = StyleSheet.create({
     height: 54, borderRadius: 16, borderWidth: 1, borderColor: C.line2, backgroundColor: C.bg, color: C.ink, paddingHorizontal: 16, fontSize: 17, fontFamily: F.medium,
   },
 });
+export let ts = makeTexts();
+onPaint(() => (ts = makeTexts()));
 
 const makeStyles = () => StyleSheet.create({
   grow: { flex: 1 },

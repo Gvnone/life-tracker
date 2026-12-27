@@ -5,8 +5,13 @@ import { MonaSans_500Medium } from '@expo-google-fonts/mona-sans/500Medium';
 import { MonaSans_600SemiBold } from '@expo-google-fonts/mona-sans/600SemiBold';
 import { MonaSans_700Bold } from '@expo-google-fonts/mona-sans/700Bold';
 import { MonaSans_800ExtraBold } from '@expo-google-fonts/mona-sans/800ExtraBold';
+import { Onest_400Regular } from '@expo-google-fonts/onest/400Regular';
+import { Onest_500Medium } from '@expo-google-fonts/onest/500Medium';
+import { Onest_600SemiBold } from '@expo-google-fonts/onest/600SemiBold';
+import { Onest_700Bold } from '@expo-google-fonts/onest/700Bold';
+import { Onest_800ExtraBold } from '@expo-google-fonts/onest/800ExtraBold';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useFonts } from 'expo-font';
+import { loadAsync } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Easing, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -20,7 +25,9 @@ import {
   timeLeft, type Timer, timeUp, todayKey,
 } from './habits';
 import { buzz, HOURS, mayNotify, mute, openFile, planReminders, saveFile, sound, tickSound, writeUs } from './phone';
-import { guess, type Preset, PRESETS } from './presets';
+import { dateText, type Lang, lang, LANGS, setLang, tr } from './lang';
+import { MN } from './mn';
+import { guess, local, type Preset, PRESETS } from './presets';
 import { battle, dayAt, type Fighter, type Fx, FX_MS, HIT_MS, MAX_WEEKS, type Moment, moment, MOMENT_MS, portrait, stall, title, year } from './scene';
 import { Editor, HabitSheet } from './screens/Habit';
 import { Habits } from './screens/Habits';
@@ -33,8 +40,8 @@ import { Countdown } from './screens/Countdown';
 import { Today } from './screens/Today';
 import { type Tab, Tour } from './screens/Tour';
 import { Workout } from './screens/Workout';
-import { C, F, type Led, LED_INK, motion, NATIVE, onPaint, paint, RANK_INK } from './theme';
-import { cap, Card, dateText, type Gain, Icon, list, low, type Note, plural, Press, spot, Toast, WIDE } from './ui';
+import { C, dress, F, type Led, LED_INK, motion, NATIVE, onPaint, paint, RANK_INK } from './theme';
+import { cap, Card, type Gain, Icon, list, low, type Note, plural, Press, spot, Toast, WIDE } from './ui';
 
 const KEY = 'habits.v1';
 const SHOP = 'shop.v1'; // what was bought, as { bought }
@@ -46,24 +53,36 @@ const REMIND = 'reminder.v1'; // the reminder hour, '' when off
 const BACKUP = 'backup.v1'; // the day of the last backup
 const TIMER = 'timer.v1'; // the timer that is on, '' for none
 const TOUR = 'tour.v1'; // 'seen' once the tour was taken or skipped
-const TABS: { key: Tab; label: string; icon: IconArt }[] = [
-  { key: 'today', label: 'Today', icon: 'sword' }, { key: 'habits', label: 'Habits', icon: 'week' },
-  { key: 'hero', label: 'Hero', icon: 'helm' }, { key: 'shop', label: 'Shop', icon: 'coin' },
+const LANG = 'lang.v1'; // 'en' or 'mn', once you picked one
+const TABS: { key: Tab; label: () => string; icon: IconArt }[] = [
+  { key: 'today', label: () => tr('Today'), icon: 'sword' }, { key: 'habits', label: () => tr('Habits'), icon: 'week' },
+  { key: 'hero', label: () => tr('Hero'), icon: 'helm' }, { key: 'shop', label: () => tr('Shop'), icon: 'coin' },
 ];
+const FONTS = {
+  en: { MonaSans_400Regular, MonaSans_500Medium, MonaSans_600SemiBold, MonaSans_700Bold, MonaSans_800ExtraBold },
+  mn: { Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold, Onest_800ExtraBold },
+};
+// Puts the app in a language: its letters first, then its words. Without the fonts the phone's own letters do.
+async function speak(l: Lang) {
+  await loadAsync({ ...FONTS[l], Doto_900Black, ...Icon.font }).catch(() => {});
+  setLang(l);
+  dress(l);
+}
+const phoneLang = () => ((NATIVE ? Intl.DateTimeFormat().resolvedOptions().locale : navigator.language).startsWith('mn') ? 'mn' : 'en');
 type Big = Omit<Moment, 'at' | 'hero'> & { title: string; gains?: Gain[]; lines: string[] };
 type Open = { sheet: 'habit' | 'edit' | 'timer'; id: string } | { sheet: 'new' } | { sheet: 'workout'; id: string; day: string } | { sheet: 'settings'; importing?: boolean };
 const owns = (bought: Buy[], item: string) => item === 'amber' || bought.some(b => b.item === item);
 const words = (lines: (string | false | 0 | null | undefined)[]) => lines.filter((l): l is string => !!l);
 
 export default function App() {
-  const [fonts, fontError] = useFonts({
-    [F.body]: MonaSans_400Regular, [F.medium]: MonaSans_500Medium, [F.semi]: MonaSans_600SemiBold, [F.bold]: MonaSans_700Bold,
-    [F.title]: MonaSans_800ExtraBold, [F.dot]: Doto_900Black, ...Icon.font,
-  });
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem(LANG).catch(() => null).then(l => speak(l && l in LANGS ? (l as Lang) : phoneLang())).then(() => setReady(true));
+  }, []);
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      {fonts || fontError ? <Tracker /> : <View style={s.screen} />}
+      {ready ? <Tracker /> : <View style={s.screen} />}
     </SafeAreaProvider>
   );
 }
@@ -71,6 +90,7 @@ export default function App() {
 function Tracker() {
   const insets = useSafeAreaInsets(), width = Math.min(useWindowDimensions().width, WIDE), under = insets.top + width / 2;
   const [loaded, setLoaded] = useState(false);
+  const [tongue, setTongue] = useState(lang); // the language, so that a new one draws everything again
   const [today, setToday] = useState(todayKey);
   const [habits, setHabits] = useState<Habit[]>([]);
   const [bought, setBought] = useState<Buy[]>([]);
@@ -156,7 +176,7 @@ function Tracker() {
       const h = habits.find(x => x.id === timer.id);
       if (!h || timeUp(h, timer) === h) return; // deleted, or ticked by hand
       count(h, timer.day, 1);
-      say({ title: 'Time is up', text: `${h.name} is ticked.` });
+      say({ title: tr('Time is up'), text: tr`${h.name} is ticked.` });
       [0, 1500, 3000].forEach(ms => setTimeout(() => sound('bell'), ms));
     }, 250);
     return () => clearInterval(t);
@@ -166,7 +186,7 @@ function Tracker() {
     if (!loaded) return;
     const t = setTimeout(() => planReminders(habits, hour), 500);
     return () => clearTimeout(t);
-  }, [habits, hour, today, loaded]);
+  }, [habits, hour, today, tongue, loaded]);
 
   // Whatever changed shows on the board first, and then in words. Before the paint, so no bar jumps ahead of its blow.
   useLayoutEffect(() => {
@@ -196,14 +216,14 @@ function Tracker() {
       sound(r.damage ? 'hurt' : 'clear');
     } else if (game.knockouts > was.knockouts) {
       const fine = game.fined - was.fined;
-      celebrate([{ kind: 'ko', tone: C.hp, title: 'Knocked out', gains: fine ? [{ n: -fine, of: 'XP', tone: C.hp }] : [], lines: ['Your HP ran out last night.', 'It is full again.'] }]);
+      celebrate([{ kind: 'ko', tone: C.hp, title: tr('Knocked out'), gains: fine ? [{ n: -fine, of: 'XP', tone: C.hp }] : [], lines: [tr('Your HP ran out last night.'), tr('It is full again.')] }]);
     } else if (hurt > 0) {
-      say({ title: `You lost ${hurt} HP last night`, text: 'For what was left undone.', tone: C.hp });
+      say({ title: tr`You lost ${hurt} HP last night`, text: tr('For what was left undone.'), tone: C.hp });
       setFx([{ kind: 'hurt', at: Date.now(), n: hurt }]);
       sound('hurt');
       buzz('hurt');
     } else if (game.used > was.used) {
-      say({ title: 'Your rest token covered last night', text: 'No damage, and your streaks go on.' });
+      say({ title: tr('Your rest token covered last night'), text: tr('No damage, and your streaks go on.') });
       sound('clear');
     }
   }
@@ -229,41 +249,42 @@ function Tracker() {
     }
 
     const k = habit?.stat, badges = game.titles.filter(t => !was.titles.includes(t)), up = game.rank !== was.rank;
-    const prize = list([`${game.reward.xp} XP`, `${game.reward.gold} gold`, game.hp > was.hp && `${game.hp - was.hp} HP`]);
+    const prize = list([`${game.reward.xp} XP`, tr`${game.reward.gold} gold`, game.hp > was.hp && `${game.hp - was.hp} HP`]);
     const more: { title: string; text?: string }[] = [];
-    if (records.length) more.push({ title: `New best: ${list(records)}`, text: blow > 0 ? 'That hit twice as hard.' : undefined });
-    if (badges.length) more.push({ title: `New badge${badges.length > 1 ? 's' : ''}: ${list(badges)}` });
+    if (records.length) more.push({ title: tr`New best: ${list(records)}`, text: blow > 0 ? tr('That hit twice as hard.') : undefined });
+    const names = list(badges.map(b => tr(b)));
+    if (badges.length) more.push({ title: badges.length > 1 ? tr`New badges: ${names}` : tr`New badge: ${names}` });
     if (k && statLevel(game.stats[k]) > statLevel(was.stats[k])) {
-      more.push({ title: `${STATS[k]} is level ${statLevel(game.stats[k])}`, text: `From tomorrow: ${low(BONUS[k].says(game.tomorrow[k]))}.` });
+      more.push({ title: tr`${tr(STATS[k])} is level ${statLevel(game.stats[k])}`, text: tr`From tomorrow: ${low(BONUS[k].says(game.tomorrow[k]))}.` });
     }
     const told = more.map(m => words([`${m.title}.`, m.text]).join(' '));
     const big: Big[] = [];
-    const brings = (xp: number, gold: number): Gain[] => [{ n: xp, of: 'XP', tone: C.led }, { n: gold, of: 'gold', tone: C.gold }];
-    if (won) big.push({ kind: 'won', tone: C.led, title: `${boss.name} beaten`, gains: brings(boss.xp, boss.gold), lines: ['A new boss comes on Monday.'] });
+    const brings = (xp: number, gold: number): Gain[] => [{ n: xp, of: 'XP', tone: C.led }, { n: gold, of: tr('gold'), tone: C.gold }];
+    if (won) big.push({ kind: 'won', tone: C.led, title: tr`${tr(boss.name)} beaten`, gains: brings(boss.xp, boss.gold), lines: [tr('A new boss comes on Monday.')] });
     if (game.perfect > was.perfect) {
-      big.push({ kind: 'perfect', tone: C.led, title: 'Perfect week', gains: brings(PERFECT.xp, game.reward.week), lines: ['Every quest cleared, Monday to Sunday.'] });
+      big.push({ kind: 'perfect', tone: C.led, title: tr('Perfect week'), gains: brings(PERFECT.xp, game.reward.week), lines: [tr('Every quest cleared, Monday to Sunday.')] });
     }
     if (game.level > was.level) {
       big.push({
-        kind: up ? 'rank' : 'level', text: up ? game.rank : String(game.level), tone: up ? RANK_INK[game.rank] : C.led, title: up ? `Rank ${game.rank}` : `Level ${game.level}`,
+        kind: up ? 'rank' : 'level', text: up ? game.rank : String(game.level), tone: up ? RANK_INK[game.rank] : C.led, title: up ? tr`Rank ${game.rank}` : tr`Level ${game.level}`,
         lines: words([
-          up && `You reached level ${game.level}, and your cape has a new colour.`,
-          game.class && !was.class && `You are a ${game.class} now, so your ${STATS[game.top].toLowerCase()} bonus counts double.`,
-          `${game.next - game.into} XP to level ${game.level + 1}.`,
+          up && tr`You reached level ${game.level}, and your cape has a new colour.`,
+          game.class && !was.class && tr`You are a ${tr(game.class)} now, so your ${tr(STATS[game.top]).toLowerCase()} bonus counts double.`,
+          tr`${game.next - game.into} XP to level ${game.level + 1}.`,
         ]),
       });
     }
     if (big.length) {
-      big[big.length - 1].lines.push(...words([cleared && `Quest cleared: ${prize}.`, ...told]));
+      big[big.length - 1].lines.push(...words([cleared && tr`Quest cleared: ${prize}.`, ...told]));
       soon.current = setTimeout(() => celebrate(big), tab !== 'today' ? 0 : wait + (won ? 2000 : 1000)); // the fight goes first
       return;
     }
     if (cleared) {
       setTimeout(() => sound('clear'), HIT_MS + 200);
-      AccessibilityInfo.announceForAccessibility?.(`Quest cleared: ${prize}`); // to see it, look at the board and the heading
+      AccessibilityInfo.announceForAccessibility?.(tr`Quest cleared: ${prize}.`); // to see it, look at the board and the heading
     }
     if (more.length) say({ title: more[0].title, text: words([more[0].text, ...told.slice(1)]).join(' ') });
-    else if (habit && on !== today) say({ title: `+${gained} XP`, text: `For ${dateText(on)}.` });
+    else if (habit && on !== today) say({ title: `+${gained} XP`, text: tr`For ${dateText(on)}.` });
   }
 
   const openTab = (next: Tab) => {
@@ -284,14 +305,14 @@ function Tracker() {
     buzz('light');
     if (timer?.id === habit.id && timer.day === on) setTimer(null);
     change(habit.id, h => setCount(h, on, n));
-    if (!n && had > stepOf(habit.goal ?? 1)) say({ title: `${habit.name} is back at 0`, undo: () => change(habit.id, h => setCount(h, on, had)) });
+    if (!n && had > stepOf(habit.goal ?? 1)) say({ title: tr`${habit.name} is back at 0`, undo: () => change(habit.id, h => setCount(h, on, had)) });
   };
   const log = (id: string, on: string) => setOpen({ sheet: 'workout', id, day: on });
   const add = (drafts: Draft[]) => {
     const id = Date.now().toString(36);
     setHabits(hs => [...hs, ...drafts.map((d, i) => create(d, `${id}${i}`, today))]);
   };
-  const start = (picked: Preset[]) => add(picked.map(p => ({ name: p.name, ...guess(p.name), days: p.days ?? EVERY_DAY, times: p.times, goal: p.goal, unit: p.unit, minutes: p.minutes, workout: p.workout })));
+  const start = (picked: Preset[]) => add(picked.map(local).map(p => ({ name: p.name, ...guess(p.name), days: p.days ?? EVERY_DAY, times: p.times, goal: p.goal, unit: p.unit, minutes: p.minutes, workout: p.workout })));
   const move = (id: string, by: number) =>
     setHabits(hs => {
       const i = hs.findIndex(h => h.id === id), j = i + by;
@@ -303,7 +324,7 @@ function Tracker() {
   const remove = (h: Habit) => {
     const i = habits.indexOf(h);
     setHabits(hs => hs.filter(x => x.id !== h.id));
-    say({ title: `Deleted ${h.name}`, text: 'Its history and XP went too.', undo: () => setHabits(hs => [...hs.slice(0, i), h, ...hs.slice(i)]) });
+    say({ title: tr`Deleted ${h.name}`, text: tr('Its history and XP went too.'), undo: () => setHabits(hs => [...hs.slice(0, i), h, ...hs.slice(i)]) });
   };
 
   // A new light colour repaints the whole app (see `paint`).
@@ -321,10 +342,10 @@ function Tracker() {
     if (item === 'bomb') openTab('today'); // you want to see that
     sound('coin');
     buzz('blow');
-    const [head, text] = light ? [`${cap(light)} is on`] : friend ? [`The ${friend} walks with you now`]
-      : item === 'potion' ? ['You drank a potion', `${Math.min(game.max, game.hp + POTION_HP) - game.hp} HP back.`]
-      : item === 'token' ? ['Rest token packed', 'It covers the next day you leave something undone.']
-      : item === 'scroll' ? ['Double XP today', 'For every habit, also the ones you already ticked.'] : ['Bomb thrown'];
+    const [head, text] = light ? [tr`${cap(tr(light))} is on`] : friend ? [tr`The ${tr(friend)} walks with you now`]
+      : item === 'potion' ? [tr('You drank a potion'), tr`${Math.min(game.max, game.hp + POTION_HP) - game.hp} HP back.`]
+      : item === 'token' ? [tr('Rest token packed'), tr('It covers the next day you leave something undone.')]
+      : item === 'scroll' ? [tr('Double XP today'), tr('For every habit, also the ones you already ticked.')] : [tr('Bomb thrown')];
     say({
       title: head, text, undo: () => {
         setBought(bs => bs.filter(x => x !== b));
@@ -335,9 +356,14 @@ function Tracker() {
   };
 
   const chooseHour = async (h: number | null) => {
-    if (h !== null && !(await mayNotify())) return say({ title: 'Notifications are off', text: 'Allow them for this app in the phone’s settings.', tone: C.hp });
+    if (h !== null && !(await mayNotify())) return say({ title: tr('Notifications are off'), text: tr('Allow them for this app in the phone’s settings.'), tone: C.hp });
     setHour(h);
     AsyncStorage.setItem(REMIND, h === null ? '' : String(h));
+  };
+  const chooseLang = async (l: Lang) => {
+    await speak(l);
+    setTongue(l);
+    AsyncStorage.setItem(LANG, l);
   };
   const chooseSound = (on: boolean) => {
     mute(!on);
@@ -351,9 +377,9 @@ function Tracker() {
       if (!(await saveFile(name, JSON.stringify({ app: 'life-tracker', saved: today, habits, bought })))) return;
       setBackup(today);
       AsyncStorage.setItem(BACKUP, today);
-      say({ title: 'Backup saved', text: NATIVE ? undefined : `The file is called ${name}.` });
+      say({ title: tr('Backup saved'), text: NATIVE ? undefined : tr`The file is called ${name}.` });
     } catch {
-      say({ title: 'Could not save the backup', text: 'Nothing was lost. Try again.', tone: C.hp });
+      say({ title: tr('Could not save the backup'), text: tr('Nothing was lost. Try again.'), tone: C.hp });
     }
   };
   // Puts other habits and purchases in the place of these: a backup, or none at all.
@@ -375,17 +401,17 @@ function Tracker() {
   const importSave = (text: string) => {
     const next = parseSave(text, today), buys = parseBought(text);
     if (!next || !buys) {
-      say({ title: 'That is not a backup', text: 'Use the file you saved here, or all of its text.', tone: C.hp });
+      say({ title: tr('That is not a backup'), text: tr('Use the file you saved here, or all of its text.'), tone: C.hp });
       return false;
     }
-    replace(next, buys, `Loaded ${plural(next.length, 'habit')}`, 'The backup replaced what was here.');
+    replace(next, buys, tr`Loaded ${plural(next.length, 'habit')}`, tr('The backup replaced what was here.'));
     return true;
   };
   const importFile = async () => {
     const text = await openFile();
     return text !== null && importSave(text);
   };
-  const feedback = () => writeUs().catch(() => say({ title: 'No mail app found', text: 'Write to contact@duulga.dev.', tone: C.hp }));
+  const feedback = () => writeUs().catch(() => say({ title: tr('No mail app found'), text: tr('Write to contact@duulga.dev.'), tone: C.hp }));
 
   // A year of days for the board, from your first Monday while it still fits.
   const days = useMemo(() => {
@@ -402,12 +428,12 @@ function Tracker() {
   const [show, label]: [Show, string] =
     card ? [{ id: `card${cards.at}`, draw: t => moment({ ...card, hero, at: cards.at }, t), until: cards.at + MOMENT_MS }, card.title]
     : fresh ? [{ id: 'title', draw: t => title(lit, t), until: 0 }, 'Life tracker']
-    : tab === 'habits' ? [{ id: 'year', draw: t => year(days, lit, t, probe), until: 0 }, `Your last ${plural(Math.ceil(days.length / 7), 'week')}, a light for every day`]
-    : tab === 'hero' ? [{ id: 'hero', draw: t => portrait(hero, game.level, game.rank, tone, t), until: 0 }, `${hero.look}, level ${game.level}, rank ${game.rank}`]
-    : tab === 'shop' ? [{ id: 'shop', draw: t => stall(hero, game.gold, t), until: 0 }, `The shop. You have ${game.gold} gold`]
+    : tab === 'habits' ? [{ id: 'year', draw: t => year(days, lit, t, probe), until: 0 }, tr`Your last ${plural(Math.ceil(days.length / 7), 'week')}, a light for every day`]
+    : tab === 'hero' ? [{ id: 'hero', draw: t => portrait(hero, game.level, game.rank, tone, t), until: 0 }, tr`${tr(hero.look)}, level ${game.level}, rank ${game.rank}`]
+    : tab === 'shop' ? [{ id: 'shop', draw: t => stall(hero, game.gold, t), until: 0 }, tr`The shop. You have ${game.gold} gold`]
     : [
       { id: 'today', draw: t => battle({ hero, boss, hour: new Date(t).getHours() + new Date(t).getMinutes() / 60, fx }, t), until: Math.max(0, ...fx.map(f => f.at)) + FX_MS },
-      `You have ${game.hp} of ${game.max} HP. ${!boss.max ? 'No boss this week' : boss.won ? `The ${boss.name} is beaten` : `The ${boss.name} has ${boss.hp} of ${boss.max} HP`}`,
+      tr`You have ${game.hp} of ${game.max} HP. ${!boss.max ? tr('No boss this week') : boss.won ? tr`The ${tr(boss.name)} is beaten` : tr`The ${tr(boss.name)} has ${boss.hp} of ${boss.max} HP`}`,
     ];
   const at = open && 'id' in open ? habits.findIndex(h => h.id === open.id) : -1, habit = habits[at];
   const close = () => setOpen(null), touring = tour && !fresh && !open && !report && !card;
@@ -420,7 +446,7 @@ function Tracker() {
           <Board show={show} width={width} label={label} onTouch={tab === 'habits' && !fresh && !card ? (x, y) => setProbe(dayAt(days.length, x, y)) : undefined} />
         </View>
         <View style={s.grow} key={fresh ? 'start' : tab} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'}>
-          {fresh ? <Start hour={hour} onHour={chooseHour} onStart={start} onOwn={() => setOpen({ sheet: 'new' })} onLoad={() => setOpen({ sheet: 'settings', importing: true })} />
+          {fresh ? <Start onLang={chooseLang} hour={hour} onHour={chooseHour} onStart={start} onOwn={() => setOpen({ sheet: 'new' })} onLoad={() => setOpen({ sheet: 'settings', importing: true })} />
             : tab === 'today' ? <Today game={game} habits={habits} today={today} day={day || today} timer={timer} onDay={setDay} onCount={count} onLog={log} onTimer={id => setOpen({ sheet: 'timer', id })} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
             : tab === 'habits' ? <Habits game={game} habits={habits} today={today} probe={days[probe] ?? null} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
             : tab === 'hero' ? <Hero game={game} onSettings={() => setOpen({ sheet: 'settings' })} />
@@ -468,7 +494,7 @@ function Tracker() {
       {(open?.sheet === 'new' || (open?.sheet === 'edit' && habit)) && (
         <Editor
           habit={habit}
-          ideas={habit || fresh ? [] : PRESETS.filter(p => !habits.some(h => h.name.toLowerCase() === p.name.toLowerCase()))} // the start screen has them too
+          ideas={habit || fresh ? [] : PRESETS.filter(p => !habits.some(h => [p.name, MN[p.name]].some(n => n.toLowerCase() === h.name.toLowerCase()))).map(local)} // the start screen has them too
           first={at === 0}
           last={at === habits.length - 1}
           onSave={d => (habit ? change(habit.id, h => edit(h, d, today)) : add([d]))}
@@ -479,6 +505,7 @@ function Tracker() {
       )}
       {open?.sheet === 'settings' && (
         <Settings
+          onLang={chooseLang}
           importing={!!open.importing}
           hour={hour}
           soundOn={soundOn}
@@ -490,7 +517,7 @@ function Tracker() {
           onFile={importFile}
           onFeedback={feedback}
           onTour={fresh ? undefined : () => setTour(true)}
-          onReset={() => replace([], [], 'Everything is reset', 'Pick your first habits again.')}
+          onReset={() => replace([], [], tr('Everything is reset'), tr('Pick your first habits again.'))}
           onClose={close}
         />
       )}
@@ -532,9 +559,9 @@ function TabBar({ tab, onTab, width, bottom }: { tab: Tab; onTab: (t: Tab) => vo
           {TABS.map(t => {
             const on = t.key === tab;
             return (
-              <Press key={t.key} onPress={() => onTab(t.key)} style={s.tab} scale={0.92} accessibilityRole="tab" aria-selected={on} accessibilityLabel={t.label}>
+              <Press key={t.key} onPress={() => onTab(t.key)} style={s.tab} scale={0.92} accessibilityRole="tab" aria-selected={on} accessibilityLabel={t.label()}>
                 <LedIcon name={t.icon} color={on ? C.led : C.ink3} size={24} unlit={false} />
-                <Text style={[s.tabText, on && { color: C.ink }]}>{t.label}</Text>
+                <Text style={[s.tabText, on && { color: C.ink }]}>{t.label()}</Text>
               </Press>
             );
           })}

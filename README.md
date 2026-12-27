@@ -28,6 +28,7 @@ A habit tracker for your phone that plays like a role-playing game. You are the 
 - **A tour:** after your first habit, a short walk through every tab points out what everything does. Settings shows it again.
 - **Backups:** everything lives on the phone only. Settings saves it as a text file and loads it again, also on another phone (in Expo Go: as text through the share menu). The weekly report asks for a new one when the last is two weeks old.
 - **Reset:** Settings can also delete everything, to start over.
+- **English and Mongolian:** it starts in Mongolian on a phone that is set to it, and you can switch on the first screen and in Settings. The LED board speaks both too.
 
 ## Run it
 
@@ -52,6 +53,7 @@ npx expo serve
 - **The whole game is worked out from the ticked days and the purchases**, oldest first, every time something changes ([habits.ts](habits.ts)). Apart from your settings nothing else is saved, so unticking a day takes back exactly what it gave.
 - **The LED board is a 64 by 32 grid drawn by plain functions of time** ([scene.ts](scene.ts)): give one a moment and it returns a grid of colours. There are no image files in it; the heroes, bosses and icons are typed as text ([art.ts](art.ts)).
 - **The sounds, the app icon and the picture for shared links come from small scripts** without extra packages: `node assets/sfx/make.mjs` and `node assets/icons.mjs` make them again.
+- **English is the key:** the texts stand in the code as `` tr`…` `` and [mn.ts](mn.ts) holds the Mongolian for each. A test reads the code and fails when a text has no translation, or a translation no text ([lang.test.mjs](lang.test.mjs)).
 - **The web version works offline** through a small service worker ([public/sw.js](public/sw.js)); after each build, [offline.mjs](offline.mjs) tells it which files to keep.
 - Everything has a label for screen readers, and with reduced motion on, the board only shows how things end.
 
@@ -63,4 +65,4 @@ npm test
 
 The same checks, a type check and a build of the web version run on GitHub on every push.
 
-Fonts: [Mona Sans](https://fonts.google.com/specimen/Mona+Sans) by GitHub and [Doto](https://fonts.google.com/specimen/Doto), both under the SIL Open Font License. Interface icons: Ionicons (MIT), through `@expo/vector-icons`.
+Fonts: [Mona Sans](https://fonts.google.com/specimen/Mona+Sans) by GitHub, [Onest](https://fonts.google.com/specimen/Onest) for Mongolian and [Doto](https://fonts.google.com/specimen/Doto), all under the SIL Open Font License. Interface icons: Ionicons (MIT), through `@expo/vector-icons`.

@@ -2,6 +2,7 @@ import { useEffect, useReducer } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { LedIcon } from '../board';
 import { type Habit, timeLeft, type Timer } from '../habits';
+import { tr } from '../lang';
 import { sound, stayAwake } from '../phone';
 import { guess } from '../presets';
 import { C, F, STAT_INK } from '../theme';
@@ -39,19 +40,19 @@ function Clock({ habit: h, timer, other, today, onTimer, onDone, close }: Props 
   };
   return (
     <View style={s.all}>
-      <Text style={[s.time, { color: C.led }]} accessibilityRole="timer" accessibilityLabel={`${plural(Math.ceil(left / 60_000), 'minute')} left`}>
+      <Text style={[s.time, { color: C.led }]} accessibilityRole="timer" accessibilityLabel={tr`${plural(Math.ceil(left / 60_000), 'minute')} left`}>
         {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
       </Text>
       <Leds value={all - left} max={all} count={28} />
       <Text style={[ts.small, s.hint]}>
-        {running ? 'Leave this open and the screen stays on, so you hear the bell. The time also goes on when you lock your phone or close the app.'
-          : other ? `This stops the timer of ${other}.` : 'When the time is up, the habit ticks itself.'}
+        {running ? tr('Leave this open and the screen stays on, so you hear the bell. The time also goes on when you lock your phone or close the app.')
+          : other ? tr`This stops the timer of ${other}.` : tr('When the time is up, the habit ticks itself.')}
       </Text>
       <View style={s.pair}>
-        {running ? <Button label="Pause" icon="pause" onPress={() => onTimer({ ...timer!, left, since: undefined })} style={s.half} />
-          : <Button label={timer ? 'Go on' : 'Start'} icon="play" onPress={go} style={s.half} />}
-        {timer ? <Button kind="ghost" label="Stop" a11y="Stop the timer" onPress={() => onTimer(null)} style={s.half} />
-          : <Button kind="ghost" label="Just tick it" onPress={onDone} style={s.half} />}
+        {running ? <Button label={tr('Pause')} icon="pause" onPress={() => onTimer({ ...timer!, left, since: undefined })} style={s.half} />
+          : <Button label={timer ? tr('Go on') : tr('Start')} icon="play" onPress={go} style={s.half} />}
+        {timer ? <Button kind="ghost" label={tr('Stop')} a11y={tr('Stop the timer')} onPress={() => onTimer(null)} style={s.half} />
+          : <Button kind="ghost" label={tr('Just tick it')} onPress={onDone} style={s.half} />}
       </View>
     </View>
   );

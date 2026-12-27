@@ -1,3 +1,5 @@
+import { tr } from './lang.ts';
+
 // Days are "YYYY-MM-DD" keys in the phone's own date; day maths runs in UTC so summer time can't skip or repeat a day.
 export const STATS = { STR: 'Strength', AGI: 'Agility', VIT: 'Vitality', INT: 'Intelligence', WIS: 'Wisdom' } as const;
 export type Stat = keyof typeof STATS;
@@ -114,7 +116,7 @@ export function exercises(h: Habit, until = '9999'): Progress[] {
 }
 // Sets in words: "40 kg × 8, 8, 6" or "12, 10 reps".
 export const liftText = (sets: Lift[]) =>
-  sets.map((s, i) => (i && sets[i - 1].kg === s.kg ? `, ${s.reps}` : `${i ? ', ' : ''}${s.kg ? `${s.kg} kg × ` : ''}${s.reps}`)).join('') + (sets.some(s => s.kg) ? '' : ' reps');
+  sets.map((s, i) => (i && sets[i - 1].kg === s.kg ? `, ${s.reps}` : `${i ? ', ' : ''}${s.kg ? tr`${s.kg} kg × ${s.reps}` : s.reps}`)).join('') + (sets.some(s => s.kg) ? '' : ` ${tr('reps')}`);
 
 export const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 // New weekdays, or times a week, count from today on; the past keeps the plan it had.
@@ -158,11 +160,11 @@ export function levelOf(xp: number) {
 export const statLevel = (ticks: number) => Math.floor((Math.sqrt(1 + (8 * ticks) / 5) - 1) / 2);
 export const ticksFor = (level: number) => (5 * level * (level + 1)) / 2;
 export const BONUS: Record<Stat, { per: number; says: (n: number) => string }> = {
-  STR: { per: 5, says: n => `${n}% more damage to bosses` },
-  AGI: { per: 2, says: n => `Dodges the first ${n} HP of damage each week` },
-  VIT: { per: 5, says: n => `${n} more max HP` },
-  INT: { per: 2, says: n => `${n}% more XP from every habit` },
-  WIS: { per: 5, says: n => `${n}% more gold` },
+  STR: { per: 5, says: n => tr`${n}% more damage to bosses` },
+  AGI: { per: 2, says: n => tr`Dodges the first ${n} HP of damage each week` },
+  VIT: { per: 5, says: n => tr`${n} more max HP` },
+  INT: { per: 2, says: n => tr`${n}% more XP from every habit` },
+  WIS: { per: 5, says: n => tr`${n}% more gold` },
 };
 // From level 5 your most trained stat gives you a class, and that stat's bonus counts double.
 export const CLASS_LEVEL = 5;
@@ -384,7 +386,7 @@ export function reminders(habits: Habit[], now: Date, hour: number, count = 14) 
     const day = addDays(today, i), [y, m, d] = day.split('-').map(Number), at = new Date(y, m - 1, d, hour);
     const left = habits.filter(h => isDue(h, day) && !h.done.includes(day));
     if (left.length && at > now) {
-      out.push({ at, title: `${left.length} to go before midnight`, body: `${left.map(h => h.name).join(', ')}. Each one left undone costs ${MISS_HP} HP.` });
+      out.push({ at, title: tr`${left.length} to go before midnight`, body: tr`${left.map(h => h.name).join(', ')}. Each one left undone costs ${MISS_HP} HP.` });
     }
   }
   return out;

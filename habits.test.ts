@@ -260,7 +260,7 @@ eq(Object.entries(art).filter(([, p]) => p.rows.some(r => r.length !== p.rows[0]
 eq(BOSSES.filter(x => widthOf(BOSS_ART[x.name]) !== 22 || BOSS_ART[x.name].rows.length !== 20), []);
 eq([at(BOSS_ART['Stone Golem'], 0, 9), at(BOSS_ART['Stone Golem'], 21, 9)].map(c => c === at(BOSS_ART['Stone Golem'], 0, 9)), [true, true]); // mirrored
 eq(Object.entries(ICONS).filter(([, s]) => !/^([.#]{11}\s+){10}[.#]{11}$/.test(s.trim())).map(([n]) => n), []); // 11 by 11
-eq([Object.entries(TINY).filter(([, g]) => !/^[0-7]{5}$/.test(g)), Object.entries(BIG).filter(([, g]) => !/^[0-7]{14}$/.test(g))], [[], []]);
+eq([Object.entries(TINY).filter(([, g]) => !/^([0-7]{5}|[0-7]{10})$/.test(g)), Object.entries(BIG).filter(([, g]) => !/^[0-7]{14}$/.test(g))], [[], []]);
 
 // Making and changing a habit: a done day stays done, a new goal only moves today, and the past keeps its days off.
 const wed = '2026-12-16', draft = { name: 'Water', stat: 'VIT' as const, icon: 'drop', days: [0, 1, 2, 3, 4, 5, 6] };

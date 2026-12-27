@@ -2,24 +2,26 @@ import { useEffect, useState } from 'react';
 import { BackHandler, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { BADGES, BOSSES, CLASS_LEVEL, HEAL_HP, MISS_HP, PERFECT, QUEST_GOLD, QUEST_XP } from '../habits';
-import { C, F, NATIVE } from '../theme';
+import { tr } from '../lang';
+import { C, F, NATIVE, onPaint } from '../theme';
 import { Button, Leds, plural, type Spot, spots, ts, WIDE } from '../ui';
 
 export type Tab = 'today' | 'habits' | 'hero' | 'shop';
 // Every part of the app in the order of the tabs, and where to look.
-const STEPS: { tab: Tab; at: Spot; title: string; text: string }[] = [
-  { tab: 'today', at: 'board', title: 'You against the boss', text: 'Every habit you tick is a blow. A new boss comes every Monday; beat it before the next one for XP and gold. Habits that train the stat it is weak to hit twice as hard.' },
-  { tab: 'today', at: 'habit', title: 'Tick what you did', text: 'Tap the lamp on the right for XP; a longer streak earns more. A habit that counts takes a tap for each glass or page, one with a play sign opens a timer, and a workout asks for your sets, reps and weight.' },
-  { tab: 'today', at: 'quest', title: 'Clear the day', text: `Finish everything that is due for ${QUEST_XP} XP, ${QUEST_GOLD} gold and ${HEAL_HP} HP. At midnight each habit left undone costs ${MISS_HP} HP, and at 0 HP you are knocked out.` },
-  { tab: 'today', at: 'strip', title: 'Forgot to tick?', text: 'Tap the day here and fill it in. It counts as if you had done it that day.' },
-  { tab: 'today', at: 'add', title: 'Add more habits', text: 'Pick a prepared one or write your own: on fixed days or a few times a week, done once, counting up, with a timer, or as a workout.' },
-  { tab: 'habits', at: 'board', title: 'Your year in lights', text: 'A light for every day; touch one to look back. Below it you see how your last 30 days went and which weekday is the hardest.' },
-  { tab: 'habits', at: 'line', title: 'Open a habit', text: 'Tap one for its streak and its calendar, where you can fix any day. There you also pause it, or change, move or delete it with the pencil.' },
-  { tab: 'hero', at: 'stats', title: 'Grow your hero', text: `Every habit trains a stat, and each stat level is a bonus from the next day on. At level ${CLASS_LEVEL} your best stat gives you a class. Every 10 levels bring a new rank.` },
-  { tab: 'hero', at: 'bosses', title: 'Bosses and badges', text: `There are ${BOSSES.length} bosses to meet and ${BADGES.length} badges to earn. Your last badge is your title.` },
-  { tab: 'hero', at: 'gear', title: 'Settings', text: `Behind the gear: sound, ${NATIVE ? 'an evening reminder, ' : ''}backups to keep or move your habits, feedback, a reset, and this tour.` },
-  { tab: 'shop', at: 'items', title: 'Spend your gold', text: `Help for a bad day, or for a good one. Quests and bosses bring gold, and a week with every quest cleared ${PERFECT.gold} more. You can undo a purchase right after it.` },
-  { tab: 'shop', at: 'friends', title: 'Make it yours', text: 'Buy a companion that walks with you, or another colour for all the lights. That was everything. Have fun!' },
+const steps = (): { tab: Tab; at: Spot; title: string; text: string }[] => [
+  { tab: 'today', at: 'board', title: tr('You against the boss'), text: tr('Every habit you tick is a blow. A new boss comes every Monday; beat it before the next one for XP and gold. Habits that train the stat it is weak to hit twice as hard.') },
+  { tab: 'today', at: 'habit', title: tr('Tick what you did'), text: tr('Tap the lamp on the right for XP; a longer streak earns more. A habit that counts takes a tap for each glass or page, one with a play sign opens a timer, and a workout asks for your sets, reps and weight.') },
+  { tab: 'today', at: 'quest', title: tr('Clear the day'), text: tr`Finish everything that is due for ${QUEST_XP} XP, ${QUEST_GOLD} gold and ${HEAL_HP} HP. At midnight each habit left undone costs ${MISS_HP} HP, and at 0 HP you are knocked out.` },
+  { tab: 'today', at: 'strip', title: tr('Forgot to tick?'), text: tr('Tap the day here and fill it in. It counts as if you had done it that day.') },
+  { tab: 'today', at: 'add', title: tr('Add more habits'), text: tr('Pick a prepared one or write your own: on fixed days or a few times a week, done once, counting up, with a timer, or as a workout.') },
+  { tab: 'habits', at: 'board', title: tr('Your year in lights'), text: tr('A light for every day; touch one to look back. Below it you see how your last 30 days went and which weekday is the hardest.') },
+  { tab: 'habits', at: 'line', title: tr('Open a habit'), text: tr('Tap one for its streak and its calendar, where you can fix any day. There you also pause it, or change, move or delete it with the pencil.') },
+  { tab: 'hero', at: 'stats', title: tr('Grow your hero'), text: tr`Every habit trains a stat, and each stat level is a bonus from the next day on. At level ${CLASS_LEVEL} your best stat gives you a class. Every 10 levels bring a new rank.` },
+  { tab: 'hero', at: 'bosses', title: tr('Bosses and badges'), text: tr`There are ${BOSSES.length} bosses to meet and ${BADGES.length} badges to earn. Your last badge is your title.` },
+  { tab: 'hero', at: 'gear', title: tr('Settings'), text: NATIVE ? tr('Behind the gear: the language, sound, an evening reminder, backups to keep or move your habits, feedback, a reset, and this tour.')
+    : tr('Behind the gear: the language, sound, backups to keep or move your habits, feedback, a reset, and this tour.') },
+  { tab: 'shop', at: 'items', title: tr('Spend your gold'), text: tr`Help for a bad day, or for a good one. Quests and bosses bring gold, and a week with every quest cleared ${PERFECT.gold} more. You can undo a purchase right after it.` },
+  { tab: 'shop', at: 'friends', title: tr('Make it yours'), text: tr('Buy a companion that walks with you, or another colour for all the lights. That was everything. Have fun!') },
 ];
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -27,7 +29,7 @@ const find = (name: keyof typeof spots) => new Promise<Box | null>(done => (spot
 
 // Shows a new user around on the real screens: one step at a time in a panel above the tabs, with a ring around what it is about.
 export function Tour({ onTab, onClose }: { onTab: (tab: Tab) => void; onClose: () => void }) {
-  const { width, height } = useWindowDimensions(), [at, setAt] = useState(0), [box, setBox] = useState<Box | null>(null), step = STEPS[at], last = at === STEPS.length - 1;
+  const { width, height } = useWindowDimensions(), [at, setAt] = useState(0), [box, setBox] = useState<Box | null>(null), all = steps(), step = all[at], last = at === all.length - 1, small = width < 360;
   useEffect(() => {
     let live = true, top: number | undefined;
     onTab(step.tab);
@@ -73,25 +75,25 @@ export function Tour({ onTab, onClose }: { onTab: (tab: Tab) => void; onClose: (
           {!!hole && <Path d={hole} fill="none" stroke={C.led} strokeWidth={2} />}
         </Svg>
       </View>
-      <View style={s.panel} role="dialog" aria-modal aria-label="Tour" accessibilityViewIsModal>
+      <View style={s.panel} role="dialog" aria-modal aria-label={tr('Tour')} accessibilityViewIsModal>
         <View aria-live="polite" style={s.words}>
           <Text style={s.title} accessibilityRole="header">{step.title}</Text>
           <Text style={ts.body}>{step.text}</Text>
         </View>
         <View style={s.foot}>
-          <View accessible accessibilityLabel={`${at + 1} of ${plural(STEPS.length, 'step')}`}>
-            <Leds value={at + 1} max={STEPS.length} count={STEPS.length} pitch={8} />
+          <View accessible accessibilityLabel={tr`${at + 1} of ${plural(all.length, 'step')}`}>
+            <Leds value={at + 1} max={all.length} count={all.length} pitch={small ? 6 : 8} />
           </View>
           <View style={s.grow} />
-          {!last && <Button kind="ghost" label="Skip" a11y="Skip the tour" onPress={onClose} style={s.button} />}
-          <Button label={last ? 'Start' : 'Next'} onPress={last ? onClose : () => setAt(at + 1)} style={s.button} />
+          {!last && <Button kind="ghost" label={tr('Skip')} a11y={tr('Skip the tour')} onPress={onClose} style={[s.button, small && s.small]} />}
+          <Button label={last ? tr('Start|tour') : tr('Next')} onPress={last ? onClose : () => setAt(at + 1)} style={[s.button, small && s.small]} />
         </View>
       </View>
     </>
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = () => StyleSheet.create({
   grow: { flex: 1 },
   shade: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 1 },
   panel: { zIndex: 2, width: '100%', maxWidth: WIDE, alignSelf: 'center', padding: 20, paddingBottom: 16, gap: 16, borderRadius: 28, backgroundColor: C.sheet },
@@ -99,4 +101,7 @@ const s = StyleSheet.create({
   title: { fontFamily: F.bold, fontSize: 20, lineHeight: 26, color: C.ink },
   foot: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   button: { height: 46 },
+  small: { paddingHorizontal: 14 },
 });
+let s = makeStyles();
+onPaint(() => (s = makeStyles()));

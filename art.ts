@@ -878,3 +878,10 @@ export const BIG: Record<string, string> = {
   S: '17202016010136', T: '37040404040404', U: '21212121212116', V: '21212121211204', W: '21212125252512', X: '21211204122121', Y: '21212112040404',
   Z: '37010204102037', '-': '00000037000000', '+': '00040437040400', '!': '04040404040004', '.': '00000000000014', ' ': '00000000000000',
 };
+// The Mongolian letters on the board: some look like a Latin one, the others are drawn. In the small font Ш and И are 5 wide, so
+// they have two digits a row there too.
+for (const font of [TINY, BIG]) for (const [i, c] of [...'АВНОРСТҮХ'].entries()) font[c] = font['ABHOPCTYX'[i]];
+Object.assign(TINY, { З: '61216', Э: '61316', Г: '74444', Ш: '2525252537', И: '2123253121' });
+Object.assign(BIG, {
+  З: '16210106012116', Э: '16210117012116', Г: '37202020202020', Ш: '25252525252537', И: '21212325312121', Л: '07111111111121', Ө: '16212137212116', Я: '17212117051121',
+});

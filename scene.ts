@@ -1,6 +1,7 @@
 // What the LED panel shows, frame by frame: plain functions from a moment to a grid of colours, with no React in them.
 import { type Art, at, BIG, BOSS_ART, HERO_ART, PET_ART, TINY, widthOf } from './art.ts';
 import { addDays, type Stat, type Tally } from './habits.ts';
+import { lang, tr } from './lang.ts';
 
 export type Panel = { w: number; h: number; px: string[] }; // '' is an LED that is off
 export const panel = (w: number, h: number): Panel => ({ w, h, px: Array<string>(w * h).fill('') });
@@ -40,20 +41,26 @@ export function draw(p: Panel, a: Art, x: number, y: number, { ink, tint, breath
   }
 }
 
+const glyphs = (text: string, big: boolean) => [...text.toUpperCase()].map(ch => {
+  const font = big ? BIG : TINY, rows = font[ch] ?? font[' '];
+  return { rows, w: rows.length > 5 ? 5 : 3 };
+});
 // LED text in the 3 by 5 font, or the 5 by 7 one with `big`. An unlit edge around it keeps it readable on a picture.
 export function write(p: Panel, text: string, x: number, y: number, c: string, { big = false, scale = 1, edge = false } = {}) {
-  const w = big ? 5 : 3, h = big ? 7 : 5, digits = big ? 2 : 1, lit: [number, number][] = [];
-  [...text.toUpperCase()].forEach((ch, n) => {
-    const glyph = (big ? BIG : TINY)[ch] ?? '';
+  const h = big ? 7 : 5, lit: [number, number][] = [];
+  let left = 0;
+  for (const { rows, w } of glyphs(text, big)) {
+    const digits = w > 3 ? 2 : 1;
     for (let j = 0; j < h; j++) {
-      const bits = parseInt(glyph.slice(j * digits, (j + 1) * digits) || '0', 8);
-      for (let i = 0; i < w; i++) if (bits & (1 << (w - 1 - i))) lit.push([x + (n * (w + 1) + i) * scale, y + j * scale]);
+      const bits = parseInt(rows.slice(j * digits, (j + 1) * digits), 8);
+      for (let i = 0; i < w; i++) if (bits & (1 << (w - 1 - i))) lit.push([x + (left + i) * scale, y + j * scale]);
     }
-  });
+    left += w + 1;
+  }
   if (edge) for (const [i, j] of lit) box(p, i - 1, j - 1, scale + 2, scale + 2, '');
   for (const [i, j] of lit) box(p, i, j, scale, scale, c);
 }
-export const textWidth = (text: string, { big = false, scale = 1 } = {}) => (text.length * (big ? 6 : 4) - 1) * scale;
+export const textWidth = (text: string, { big = false, scale = 1 } = {}) => (glyphs(text, big).reduce((n, g) => n + g.w + 1, 0) - 1) * scale;
 
 // Every lit LED as SVG path data, one path a colour: a dot is a line with no length and round ends.
 export function strokes(p: Panel) {
@@ -266,9 +273,10 @@ export function portrait(h: Fighter, level: number, rank: string, tone: string, 
   draw(p, { ...art, rows: art.rows.slice(0, 14) }, 0, beat(t, 900) ? 2 : 1, { ink: heroInk(h), scale: 2 });
   box(p, 0, 29, W, 2, '');
   const digits = String(level), scale = digits.length < 3 ? 2 : 1;
-  write(p, 'LEVEL', 38, 1, '#a8a196');
-  write(p, digits, 38, 8, h.led[0], { big: true, scale });
-  write(p, `RANK ${rank}`, 38, 24, tone);
+  const ranked = `${tr('RANK')} ${rank}`, x = Math.min(38, W - 1 - Math.max(textWidth(tr('LEVEL')), textWidth(ranked)));
+  write(p, tr('LEVEL'), x, 1, '#a8a196');
+  write(p, digits, x, 8, h.led[0], { big: true, scale });
+  write(p, ranked, x, 24, tone);
   xpRow(p, h, t);
   return p;
 }
@@ -309,7 +317,9 @@ export function year(days: Tally[], led: readonly string[], t: number, probe = -
     const x = g.x + g.pitch * Math.floor(i / 7), y = YEAR_Y + 3 * (i % 7), d = days[i];
     if (i % 7 === 0) {
       const [, m, date] = addDays(days[0].day, i).split('-').map(Number); // the name stands over a month's first full week
-      if (date <= 7) write(p, g.pitch > 3 ? MONTHS[m - 1] : MONTHS[m - 1][0], x, 2, d ? '#a8a196' : '#4a443b');
+      // Mongolian months are numbers; on the narrowest board there is only room for every third one.
+      const month = lang === 'mn' ? (g.pitch > 1 || m % 3 === 1 ? String(m) : '') : g.pitch > 3 ? MONTHS[m - 1] : MONTHS[m - 1][0];
+      if (date <= 7) write(p, month, x, 2, d ? '#a8a196' : '#4a443b');
     }
     const share = !d ? -2 : d.due ? d.done / d.due : -1, now = i === days.length - 1;
     const c = share === -2 ? (g.pitch > 1 ? '#1f1b16' : '') : share < 0 ? '#2b2620' : share === 0 ? '#463c30' : share === 1 ? led[0] : mix(led[0], 0.25 + 0.45 * share);
@@ -361,12 +371,12 @@ export function moment({ kind, at: from, hero, text = '', tone }: Moment, t: num
   };
   const pop = ms < 160 ? 2 : 0;
   if (kind === 'level' || kind === 'rank') {
-    line(kind === 'level' ? 'LEVEL' : 'RANK', 2, INK);
+    line(kind === 'level' ? tr('LEVEL') : tr('RANK'), 2, INK);
     line(text, 11 + pop, tone, text.length < 3 ? 2 : 1);
-  } else if (kind === 'won') line('VICTORY', 4 + pop, tone);
+  } else if (kind === 'won') line(tr('VICTORY'), 4 + pop, tone);
   else {
-    line('PERFECT', 1 + pop, tone);
-    line('WEEK', 10, INK);
+    line(tr('PERFECT'), 1 + pop, tone);
+    line(tr('WEEK'), 10, INK);
     for (let i = 0; i < 7; i++) box(p, 28 + i * 5, 20, 3, 3, ms > 300 + i * 130 ? tone : mix(tone, 0.2));
   }
   return p;

@@ -3,6 +3,7 @@ import { type AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-aud
 import * as Haptics from 'expo-haptics';
 import { Linking, LogBox, Platform, Share } from 'react-native';
 import { type Habit, reminders } from './habits';
+import { tr } from './lang';
 import { NATIVE } from './theme';
 
 // The web version, opened from the phone's Home Screen or in a browser tab on a phone.
@@ -163,7 +164,7 @@ export async function mayNotify() {
     const N = await notifications();
     // Android 13 and up only asks once a channel exists.
     if (Platform.OS === 'android') {
-      await N.setNotificationChannelAsync(CHANNEL, { name: 'Daily quest reminder', importance: N.AndroidImportance.DEFAULT });
+      await N.setNotificationChannelAsync(CHANNEL, { name: tr('Daily quest reminder'), importance: N.AndroidImportance.DEFAULT });
     }
     return (await N.requestPermissionsAsync()).granted;
   } catch {

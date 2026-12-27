@@ -4,9 +4,10 @@ import { LedIcon } from '../board';
 import {
   addDays, countOn, type Draft, EVERY_DAY, exercises, type Game, type Habit, history, isDue, isMinutes, isPaused, liftText, rate, span, STAT_KEYS, STATS, type Stat, weekday,
 } from '../habits';
+import { dateText, DAY_NAMES, dayName, tr } from '../lang';
 import { guess, minutesIn, PICKS, type Preset } from '../presets';
-import { C, F, glow, onPaint, STAT_HINT, STAT_INK } from '../theme';
-import { Button, Chip, dateText, Days, DAY_NAMES, Field, plural, RoundButton, Sheet, Trend, ts } from '../ui';
+import { C, F, glow, onPaint, STAT_INK, statHint } from '../theme';
+import { Button, Chip, Days, Field, plural, RoundButton, Sheet, Trend, ts } from '../ui';
 import { schedule } from './Habits';
 
 type Props = {
@@ -21,21 +22,21 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdi
   const days = span(first, 31).filter(d => d.startsWith(month));
   const [shown, setShown] = useState(''), lifts = h.workout ? exercises(h).sort((a, b) => b.days.length - a.days.length) : [];
   const facts: [value: string, label: string][] = [
-    [String(streak), 'day streak'], [String(best), 'best streak'], [share === null ? '–' : `${share}%`, 'last 30 days'], [String(h.done.length), h.done.length === 1 ? 'time done' : 'times done'],
+    [String(streak), tr('day streak')], [String(best), tr('best streak')], [share === null ? '–' : `${share}%`, tr('last 30 days')], [String(h.done.length), h.done.length === 1 ? tr('time done') : tr('times done')],
   ];
   return (
     <Sheet
       title={h.name}
       onClose={onClose}
       left={<LedIcon name={h.icon ?? guess(h.name).icon} color={STAT_INK[h.stat]} size={40} unlit={false} />}
-      right={<RoundButton icon="pencil" label={`Edit ${h.name}`} onPress={onEdit} />}
+      right={<RoundButton icon="pencil" label={tr`Edit ${h.name}`} onPress={onEdit} />}
     >
       {() => (
         <>
           <Text style={ts.body}>
-            {paused ? 'Paused. Your streak waits until you resume it.' : `${schedule(h)}. Trains ${STATS[h.stat].toLowerCase()}.`}
-            {(h.goal ?? 1) > 1 && ` The goal is ${h.goal!.toLocaleString('en-GB')}${h.unit ? ` ${h.unit}` : ''} a day.`}
-            {!!h.minutes && ` The timer runs for ${plural(h.minutes, 'minute')}.`}
+            {paused ? tr('Paused. Your streak waits until you resume it.') : tr`${schedule(h)}. Trains ${tr(STATS[h.stat]).toLowerCase()}.`}
+            {(h.goal ?? 1) > 1 && ` ${tr`The goal is ${`${h.goal!.toLocaleString('en-GB')}${h.unit ? ` ${h.unit}` : ''}`} a day.`}`}
+            {!!h.minutes && ` ${tr`The timer runs for ${plural(h.minutes, 'minute')}.`}`}
           </Text>
           <View style={s.facts}>
             {facts.map(([value, label]) => (
@@ -46,16 +47,16 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdi
             ))}
           </View>
 
-          {onLog && <Button label={h.done.includes(today) ? 'Today’s workout' : 'Log today’s workout'} onPress={onLog} style={s.log} />}
-          {onTimer && <Button label="Open the timer" icon="timer-outline" onPress={onTimer} style={s.log} />}
+          {onLog && <Button label={h.done.includes(today) ? tr('Today’s workout') : tr('Log today’s workout')} onPress={onLog} style={s.log} />}
+          {onTimer && <Button label={tr('Open the timer')} icon="timer-outline" onPress={onTimer} style={s.log} />}
           {lifts.map(({ name, best, days }) => {
             const open = shown === name, trend = days.slice(-10).map(d => (best.kg ? d.top.kg : d.top.reps));
             return (
               <View key={name} style={s.lift}>
-                <Pressable onPress={() => setShown(open ? '' : name)} style={s.liftTop} accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${name}. Best ${liftText([best])}. ${plural(days.length, 'workout')}`}>
+                <Pressable onPress={() => setShown(open ? '' : name)} style={s.liftTop} accessibilityRole="button" aria-expanded={open} accessibilityLabel={tr`${name}. Best ${liftText([best])}. ${plural(days.length, 'workout')}`}>
                   <View style={s.grow}>
                     <Text style={ts.name}>{name}</Text>
-                    <Text style={ts.small}>Best {liftText([best])}</Text>
+                    <Text style={ts.small}>{tr`Best ${liftText([best])}`}</Text>
                   </View>
                   {trend.length > 1 && <Trend values={trend} color={STAT_INK[h.stat]} />}
                 </Pressable>
@@ -63,7 +64,7 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdi
                   <View key={d.day} style={s.past}>
                     <Text style={[ts.small, s.when]}>{dateText(d.day, { day: 'numeric', month: 'short' })}</Text>
                     <Text style={[ts.small, s.grow, { color: C.ink }]}>{liftText(d.sets)}</Text>
-                    {d.record && <Text style={[ts.small, { color: C.led }]}>New best</Text>}
+                    {d.record && <Text style={[ts.small, { color: C.led }]}>{tr('New best')}</Text>}
                   </View>
                 ))}
               </View>
@@ -71,12 +72,12 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdi
           })}
 
           <View style={[s.monthHead, lifts.length > 0 && s.below]}>
-            <RoundButton icon="chevron-back" label="Month before" onPress={() => turn(-1)} />
+            <RoundButton icon="chevron-back" label={tr('Month before')} onPress={() => turn(-1)} />
             <Text style={ts.name}>{dateText(first, { month: 'long', year: 'numeric' })}</Text>
-            <RoundButton icon="chevron-forward" label="Month after" onPress={() => turn(1)} disabled={month >= today.slice(0, 7)} />
+            <RoundButton icon="chevron-forward" label={tr('Month after')} onPress={() => turn(1)} disabled={month >= today.slice(0, 7)} />
           </View>
           <View style={s.grid}>
-            {DAY_NAMES.map(n => <Text key={n} style={[ts.small, s.cell, s.center]} aria-hidden>{n[0]}</Text>)}
+            {DAY_NAMES.map((n, i) => <Text key={n} style={[ts.small, s.cell, s.center]} aria-hidden>{dayName(i, 1)}</Text>)}
             {Array.from({ length: weekday(first) }, (_, i) => <View key={i} style={s.cell} />)}
             {days.map(d => {
               const on = h.done.includes(d), some = !on && countOn(h, d) > 0, due = isDue(h, d) && d >= h.created, later = d > today;
@@ -97,8 +98,8 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdi
               );
             })}
           </View>
-          <Text style={[ts.small, s.center]}>{h.workout ? 'Tap a day for its workout.' : 'Tap a day to fix it.'}</Text>
-          <Button kind="ghost" icon={paused ? 'play' : 'pause'} label={paused ? 'Resume' : 'Pause for a while'} onPress={onPause} style={s.pause} />
+          <Text style={[ts.small, s.center]}>{h.workout ? tr('Tap a day for its workout.') : tr('Tap a day to fix it.')}</Text>
+          <Button kind="ghost" icon={paused ? 'play' : 'pause'} label={paused ? tr('Resume') : tr('Pause for a while')} onPress={onPause} style={s.pause} />
         </>
       )}
     </Sheet>
@@ -133,7 +134,7 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
     close();
   };
   return (
-    <Sheet title={habit ? 'Edit habit' : 'New habit'} onClose={onClose} onOpen={() => !habit && field.current?.focus()} left={<LedIcon name={mine} color={STAT_INK[trains]} size={40} />}>
+    <Sheet title={habit ? tr('Edit habit') : tr('New habit')} onClose={onClose} onOpen={() => !habit && field.current?.focus()} left={<LedIcon name={mine} color={STAT_INK[trains]} size={40} />}>
       {close => (
         <View style={s.form}>
           <TextInput
@@ -142,24 +143,24 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
             value={name}
             onChangeText={setName}
             onSubmitEditing={() => save(close)}
-            placeholder="What do you want to keep doing?"
+            placeholder={tr('What do you want to keep doing?')}
             placeholderTextColor={C.ink3}
             maxLength={40}
             returnKeyType="done"
-            accessibilityLabel="Name"
+            accessibilityLabel={tr('Name')}
           />
           {!name && ideas.length > 0 && (
-            <Field label="Or pick one" hint="You can still change it before you add it.">
+            <Field label={tr('Or pick one')} hint={tr('You can still change it before you add it.')}>
               <View style={s.chips}>
                 {ideas.map(p => <Chip key={p.name} label={p.name} on={false} role="button" onPress={() => pick(p)} />)}
               </View>
             </Field>
           )}
 
-          <Field label="Which days?" hint={loose ? 'Any days you like. It only costs HP once too few days are left.' : undefined}>
+          <Field label={tr('Which days?')} hint={loose ? tr('Any days you like. It only costs HP once too few days are left.') : undefined}>
             <View style={s.chips} accessibilityRole="radiogroup">
-              <Chip label="These days" on={!loose} onPress={() => setLoose(false)} style={s.grow} />
-              <Chip label="Times a week" on={loose} onPress={() => setLoose(true)} style={s.grow} />
+              <Chip label={tr('These days')} on={!loose} onPress={() => setLoose(false)} style={s.grow} />
+              <Chip label={tr('Times a week')} on={loose} onPress={() => setLoose(true)} style={s.grow} />
             </View>
             {loose ? (
               <View style={s.times} accessibilityRole="radiogroup">
@@ -168,12 +169,12 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
             ) : <Days days={days} onChange={setDays} />}
           </Field>
 
-          <Field label="How is it done?" hint={kind === 'workout' ? 'You log sets, reps and weight. Finishing ticks it, and a new best hits the boss twice as hard.' : timed ? 'You start a timer. When the time is up, the habit ticks itself.' : undefined}>
+          <Field label={tr('How is it done?')} hint={kind === 'workout' ? tr('You log sets, reps and weight. Finishing ticks it, and a new best hits the boss twice as hard.') : timed ? tr('You start a timer. When the time is up, the habit ticks itself.') : undefined}>
             <View style={s.chips} accessibilityRole="radiogroup">
-              <Chip label="Once" on={kind === 'once'} onPress={() => setKind('once')} style={s.wide} />
-              <Chip label="Counting up" on={counted} onPress={() => setKind('count')} style={s.wide} />
+              <Chip label={tr('Once')} on={kind === 'once'} onPress={() => setKind('once')} style={s.wide} />
+              <Chip label={tr('Counting up')} on={counted} onPress={() => setKind('count')} style={s.wide} />
               <Chip
-                label="Timer"
+                label={tr('Timer')}
                 on={timed}
                 onPress={() => {
                   setKind('timer');
@@ -181,47 +182,47 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
                 }}
                 style={s.wide}
               />
-              <Chip label="Workout" on={kind === 'workout'} onPress={() => setKind('workout')} style={s.wide} />
+              <Chip label={tr('Workout')} on={kind === 'workout'} onPress={() => setKind('workout')} style={s.wide} />
             </View>
             {timed && (
               <View style={[s.pair, s.middle]}>
-                <TextInput style={[ts.input, s.goal]} value={mins} onChangeText={setMins} placeholder="10" placeholderTextColor={C.ink3} keyboardType="number-pad" maxLength={3} accessibilityLabel="Minutes" />
-                <Text style={ts.body}>{minutes === 1 ? 'minute' : 'minutes'}{mins && !isMinutes(minutes) ? ', from 1 to 600' : ''}</Text>
+                <TextInput style={[ts.input, s.goal]} value={mins} onChangeText={setMins} placeholder="10" placeholderTextColor={C.ink3} keyboardType="number-pad" maxLength={3} accessibilityLabel={tr('Minutes')} />
+                <Text style={ts.body}>{minutes === 1 ? tr('minute') : tr('minutes')}{mins && !isMinutes(minutes) ? tr(', from 1 to 600') : ''}</Text>
               </View>
             )}
             {counted && (
               <View style={s.pair}>
-                <TextInput style={[ts.input, s.goal]} value={goal} onChangeText={setGoal} placeholder="8" placeholderTextColor={C.ink3} keyboardType="number-pad" maxLength={7} accessibilityLabel="Goal a day" />
-                <TextInput style={[ts.input, s.unit]} value={unit} onChangeText={setUnit} placeholder="glasses, pages, minutes" placeholderTextColor={C.ink3} maxLength={12} autoCapitalize="none" accessibilityLabel="Of what" />
+                <TextInput style={[ts.input, s.goal]} value={goal} onChangeText={setGoal} placeholder="8" placeholderTextColor={C.ink3} keyboardType="number-pad" maxLength={7} accessibilityLabel={tr('Goal a day')} />
+                <TextInput style={[ts.input, s.unit]} value={unit} onChangeText={setUnit} placeholder={tr('glasses, pages, minutes')} placeholderTextColor={C.ink3} maxLength={12} autoCapitalize="none" accessibilityLabel={tr('Of what')} />
               </View>
             )}
           </Field>
 
-          <Field label="What does it train?" hint={`${STATS[trains]} suits ${STAT_HINT[trains]}.`}>
+          <Field label={tr('What does it train?')} hint={tr`${tr(STATS[trains])} suits ${statHint(trains)}.`}>
             <View style={s.chips} accessibilityRole="radiogroup">
-              {STAT_KEYS.map(k => <Chip key={k} label={STATS[k]} on={trains === k} tone={STAT_INK[k]} onPress={() => setStat(k)} />)}
+              {STAT_KEYS.map(k => <Chip key={k} label={tr(STATS[k])} on={trains === k} tone={STAT_INK[k]} onPress={() => setStat(k)} />)}
             </View>
           </Field>
 
-          <Field label="Icon">
+          <Field label={tr('Icon')}>
             <View style={s.icons} accessibilityRole="radiogroup">
               {PICKS.map(k => (
-                <Pressable key={k} onPress={() => setIcon(k)} style={[s.icon, k === mine && s.iconOn]} accessibilityRole="radio" aria-checked={k === mine} accessibilityLabel={k}>
+                <Pressable key={k} onPress={() => setIcon(k)} style={[s.icon, k === mine && s.iconOn]} accessibilityRole="radio" aria-checked={k === mine} accessibilityLabel={tr(k)}>
                   <LedIcon name={k} color={STAT_INK[trains]} size={30} dim={k === mine ? 1 : 0.5} unlit={false} />
                 </Pressable>
               ))}
             </View>
           </Field>
 
-          <Button label={habit ? 'Save' : 'Add habit'} disabled={!ready} onPress={() => save(close)} />
+          <Button label={habit ? tr('Save') : tr('Add habit')} disabled={!ready} onPress={() => save(close)} />
           {habit && (
             <View style={s.chips}>
-              <RoundButton icon="arrow-up" label="Move up" disabled={first} onPress={() => onMove(-1)} />
-              <RoundButton icon="arrow-down" label="Move down" disabled={last} onPress={() => onMove(1)} />
+              <RoundButton icon="arrow-up" label={tr('Move up')} disabled={first} onPress={() => onMove(-1)} />
+              <RoundButton icon="arrow-down" label={tr('Move down')} disabled={last} onPress={() => onMove(1)} />
               <Button
                 kind="danger"
-                label="Delete"
-                a11y={`Delete ${habit.name} and its ${plural(habit.done.length, 'tick')}`}
+                label={tr('Delete')}
+                a11y={tr`Delete ${habit.name} and its ${plural(habit.done.length, 'tick')}`}
                 onPress={() => {
                   onRemove();
                   close();
