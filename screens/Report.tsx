@@ -5,7 +5,7 @@ import { C } from '../theme';
 import { Button, Field, list, plural, Sheet, Stack, ts } from '../ui';
 
 // What happened while the app was closed: last week, or everything since your last visit.
-export function Report({ r, game, habits, onBackup, onClose }: { r: Recap; game: Game; habits: Habit[]; onBackup?: () => void; onClose: () => void }) {
+export function Report({ r, game, habits, onBackup, onShare, onClose }: { r: Recap; game: Game; habits: Habit[]; onBackup?: () => void; onShare?: () => void; onClose: () => void }) {
   const shown = Math.min(r.days, 7), days = history(habits, addDays(r.from, r.days - shown), shown), { boss } = game;
   const tall = Math.min(70, 10 * Math.max(2, ...days.map(d => d.due)));
   const times = r.knockouts === 1 ? tr('once') : plural(r.knockouts, 'time'), quests = plural(r.due, 'quest'), xp = `${r.xp.toLocaleString('en-GB')} XP`;
@@ -40,7 +40,10 @@ export function Report({ r, game, habits, onBackup, onClose }: { r: Recap; game:
               </Field>
             </View>
           )}
-          <Button label={tr('Go to today')} onPress={close} />
+          <View style={s.foot}>
+            {onShare && r.due > 0 && <Button kind="ghost" icon="share-outline" label={tr('Share your week')} onPress={onShare} />}
+            <Button label={tr('Go to today')} onPress={close} />
+          </View>
         </>
       )}
     </Sheet>
@@ -52,4 +55,5 @@ const s = StyleSheet.create({
   day: { flex: 1, alignItems: 'center', gap: 8 },
   lines: { gap: 8, marginBottom: 24 },
   backup: { marginBottom: 24 },
+  foot: { gap: 10 },
 });

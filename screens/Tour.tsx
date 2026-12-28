@@ -15,6 +15,7 @@ const steps = (): { tab: Tab; at: Spot; title: string; text: string }[] => [
   { tab: 'today', at: 'strip', title: tr('Forgot to tick?'), text: tr('Tap the day here and fill it in. It counts as if you had done it that day.') },
   { tab: 'today', at: 'add', title: tr('Add more habits'), text: tr('Pick a prepared one or write your own: on fixed days or a few times a week, done once, counting up, with a timer, or as a workout.') },
   { tab: 'habits', at: 'board', title: tr('Your year in lights'), text: tr('A light for every day; touch one to look back. Below it you see how your last 30 days went and which weekday is the hardest.') },
+  ...(NATIVE ? [] : [{ tab: 'habits', at: 'share', title: tr('Show your week'), text: tr('Makes a picture of this week or the last one, for a friend or a story. It doesn’t name your habits.') }] as const),
   { tab: 'habits', at: 'line', title: tr('Open a habit'), text: tr('Tap one for its streak and its calendar, where you can fix any day. There you also pause it, or change, move or delete it with the pencil.') },
   { tab: 'hero', at: 'stats', title: tr('Grow your hero'), text: tr`Every habit trains a stat, and each stat level is a bonus from the next day on. At level ${CLASS_LEVEL} your best stat gives you a class. Every 10 levels bring a new rank.` },
   { tab: 'hero', at: 'bosses', title: tr('Bosses and badges'), text: tr`There are ${BOSSES.length} bosses to meet and ${BADGES.length} badges to earn. Your last badge is your title.` },

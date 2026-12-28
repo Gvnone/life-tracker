@@ -360,15 +360,16 @@ export function rate(days: { due: number; done: number }[]) {
   return due ? Math.round((100 * days.reduce((n, d) => n + d.done, 0)) / due) : null;
 }
 
+// The game as it stood when `day` began: ticks and purchases from `end` on don't count yet.
+const playedAt = (habits: Habit[], bought: Buy[], day: string, end = day) =>
+  play(habits.map(h => ({ ...h, done: h.done.filter(d => d < end) })), day, bought.filter(b => b.day < end));
+
 // A report on days that ended while the app was closed: on the first visit of a new week, the week before; after two
 // days or more away, everything since the last visit (`last`). Null when there is nothing to report.
 export function recap(habits: Habit[], bought: Buy[], last: string, today: string) {
   const away = daysBetween(last, today) >= 2;
   if (!habits.length || (!away && mondayOf(today) <= mondayOf(last))) return null;
-  const from = away ? last : addDays(mondayOf(today), -7), to = away ? today : mondayOf(today);
-  // The game as it stood when `day` began: ticks and purchases from `end` on don't count yet.
-  const at = (day: string, end = day) =>
-    play(habits.map(h => ({ ...h, done: h.done.filter(d => d < end) })), day, bought.filter(b => b.day < end));
+  const from = away ? last : addDays(mondayOf(today), -7), to = away ? today : mondayOf(today), at = (day: string, end?: string) => playedAt(habits, bought, day, end);
   const a = at(from), b = at(to), days = history(habits, from, daysBetween(from, to)).filter(d => d.due);
   return {
     away, from, days: daysBetween(from, to), due: days.length, quests: b.quests - a.quests, perfect: b.perfect > a.perfect,
@@ -377,6 +378,13 @@ export function recap(habits: Habit[], bought: Buy[], last: string, today: strin
   };
 }
 export type Recap = NonNullable<ReturnType<typeof recap>>;
+
+// The week from `monday` for the picture you share: its days so far, the game on its last evening (or now), and the XP it brought, as in the report.
+export function weekOf(habits: Habit[], bought: Buy[], monday: string, today: string) {
+  const next = addDays(monday, 7), over = next <= today, last = over ? addDays(next, -1) : today;
+  const was = playedAt(habits, bought, monday), game = playedAt(habits, bought, last, addDays(last, 1));
+  return { days: history(habits, monday, daysBetween(monday, last) + 1), game, perfect: game.perfect > was.perfect, xp: (over ? playedAt(habits, bought, next) : game).xp - was.xp };
+}
 
 // The evening reminders to plan: one at `hour` on each of the next `count` days with habits due, naming what is left.
 // Today's is skipped once its quest is cleared or the hour has passed; the app plans them again after every change.

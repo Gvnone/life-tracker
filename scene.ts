@@ -1,7 +1,7 @@
 // What the LED panel shows, frame by frame: plain functions from a moment to a grid of colours, with no React in them.
 import { type Art, at, BIG, BOSS_ART, HERO_ART, PET_ART, TINY, widthOf } from './art.ts';
 import { addDays, type Stat, type Tally } from './habits.ts';
-import { lang, tr } from './lang.ts';
+import { DAY_NAMES, lang, tr } from './lang.ts';
 
 export type Panel = { w: number; h: number; px: string[] }; // '' is an LED that is off
 export const panel = (w: number, h: number): Panel => ({ w, h, px: Array<string>(w * h).fill('') });
@@ -325,6 +325,36 @@ export function year(days: Tally[], led: readonly string[], t: number, probe = -
     const c = share === -2 ? (g.pitch > 1 ? '#1f1b16' : '') : share < 0 ? '#2b2620' : share === 0 ? '#463c30' : share === 1 ? led[0] : mix(led[0], 0.25 + 0.45 * share);
     if (c) box(p, x, y, g.wide, 2, i === probe || (now && beat(t, 600)) ? '#ffffff' : c);
   }
+  return p;
+}
+
+// A week as a picture to share: the fight, a block for every day that fills up with what got done, and the XP it all brought.
+export type Week = { view: View; days: Tally[]; xp: number; perfect: boolean };
+export function poster({ view, days, xp, perfect }: Week): Panel {
+  const p = panel(72, 96), led = view.hero.led[0], side = (p.w - W) / 2, monday = days[0].day;
+  const middle = (text: string, y: number, c: string, big = false) => write(p, text, Math.round((p.w - textWidth(text, { big })) / 2), y, c, { big });
+  const date = (day: string) => {
+    const [, m, d] = day.split('-').map(Number);
+    return lang === 'mn' ? `${m}/${d}` : `${d} ${MONTHS[m - 1]}`;
+  };
+  const [whose, week] = [perfect ? tr('PERFECT') : tr('MY'), tr('WEEK')].map(text => ({ text, w: textWidth(text, { big: true }) })), x = Math.round((p.w - whose.w - 3 - week.w) / 2);
+  write(p, whose.text, x, 5, perfect ? GOLD : INK, { big: true });
+  write(p, week.text, x + whose.w + 3, 5, perfect ? GOLD : INK, { big: true });
+  middle(`${date(monday)} - ${date(addDays(monday, 6))}`, 15, '#a8a196');
+
+  const fight = battle(view, 0);
+  if (view.boss.won) write(fight, tr('VICTORY'), W - 2 - textWidth(tr('VICTORY'), { big: true }), 5, led, { big: true, edge: true });
+  fight.px.forEach((c, i) => c && put(p, side + (i % W), 23 + Math.floor(i / W), c));
+
+  for (let i = 0; i < 7; i++) {
+    const at = side + 1 + 9 * i, d = days[i], lit = d?.due ? Math.round((8 * d.done) / d.due) : 0;
+    box(p, at, 60, 7, 8, d?.due ? '#463c30' : '#1f1b16'); // nothing due, or still to come
+    box(p, at, 68 - lit, 7, lit, led);
+    const name = tr(DAY_NAMES[i])[0];
+    write(p, name, at + Math.floor((7 - textWidth(name)) / 2), 70, '#a8a196');
+  }
+  middle(`${xp < 0 ? '' : '+'}${xp} XP`, 78, led, true);
+  middle('LIFE.DUULGA.DEV', 88, '#a8a196');
   return p;
 }
 

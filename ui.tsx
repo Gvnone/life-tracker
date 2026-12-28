@@ -22,7 +22,7 @@ export const list = (words: (string | false | 0 | null | undefined)[]) => {
 };
 
 // What the tour points at: these parts of the page put themselves in here, with `ref={spot('quest')}`.
-export type Spot = 'root' | 'board' | 'page' | 'habit' | 'quest' | 'strip' | 'add' | 'line' | 'stats' | 'bosses' | 'gear' | 'items' | 'friends';
+export type Spot = 'root' | 'board' | 'page' | 'habit' | 'quest' | 'strip' | 'add' | 'line' | 'share' | 'stats' | 'bosses' | 'gear' | 'items' | 'friends';
 export const spots: { [name in Spot]?: ViewInstance | null } & { scroll?: ScrollViewInstance | null } = {};
 export const spot = (name: Spot) => (view: ViewInstance | null) => void (spots[name] = view);
 

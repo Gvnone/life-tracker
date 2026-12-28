@@ -5,6 +5,7 @@ import { BIG, TINY } from './art.ts';
 import { BADGES, BOSSES, CLASSES, LEDS, PETS, STATS } from './habits.ts';
 import { DAY_NAMES, dateText, dayName, setLang, tr } from './lang.ts';
 import { MN } from './mn.ts';
+import { textWidth } from './scene.ts';
 import { guess, LIFTS, local, minutesIn, PICKS, PRESETS } from './presets.ts';
 
 const wrong = [], check = (ok, what) => ok || wrong.push(what), same = (got, want) => check(got === want, `got "${got}", want "${want}"`);
@@ -40,8 +41,8 @@ for (const [key, text] of Object.entries(MN)) {
   check(holes(key) === holes(text), `"${text}" has other {numbers} than "${key}"`);
   check(!/[a-z][а-яёөү]|[а-яёөү][a-z]/i.test(text), `"${text}" mixes Latin and Mongolian letters in one word`);
 }
-for (const word of ['LEVEL', 'RANK', 'VICTORY', 'PERFECT', 'WEEK']) for (const c of MN[word]) check(BIG[c], `the board can't draw ${c} large`);
-for (const c of MN.LEVEL + MN.RANK) check(TINY[c], `the board can't draw ${c} small`);
+for (const word of ['LEVEL', 'RANK', 'VICTORY', 'PERFECT', 'WEEK', 'MY']) for (const c of MN[word]) check(BIG[c], `the board can't draw ${c} large`);
+for (const c of MN.LEVEL + MN.RANK + DAY_NAMES.map(d => MN[d][0]).join('')) check(TINY[c], `the board can't draw ${c} small`);
 
 same(tr('On|sound'), 'On');
 same(tr`${3} times a week`, '3 times a week');
@@ -63,6 +64,12 @@ for (const p of PRESETS) {
 }
 for (const [name, icon] of [['Өглөө гүйх', 'shoe'], ['Ном унших', 'book'], ['Усанд сэлэх', 'ball'], ['Ус', 'drop'], ['Эмээ рүүгээ залгах', 'chat']]) same(`${name} ${guess(name).icon}`, `${name} ${icon}`);
 same([minutesIn('Хагас цаг ном унших'), minutesIn('7 цагт босох'), minutesIn('20 мин алхах'), minutesIn('30 минутын дасгал')].join(), '30,,20,30');
+
+// The shared picture has room for its title in both languages.
+for (const l of ['en', 'mn']) {
+  setLang(l);
+  for (const word of [tr('MY'), tr('PERFECT')]) check(textWidth(word, { big: true }) + 3 + textWidth(tr('WEEK'), { big: true }) <= 70, `"${word}" is too wide for the picture (${l})`);
+}
 
 if (wrong.length) throw new Error(`\n${wrong.join('\n')}`);
 console.log(`lang: all checks pass (${used.size} texts)`);

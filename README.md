@@ -24,6 +24,7 @@ A habit tracker for your phone that plays like a role-playing game. You are the 
 - **Life happens:** pause a habit for a while and its streak waits. Forgot to tick something? Pick the day and fill it in.
 - **How it is going:** a light for every day of the last year, your last 30 days against the 30 before, your best and hardest weekday, and a calendar for every habit.
 - **Reports:** last week on your first visit of a new one, or what happened while you were away.
+- **A picture to share:** your week in LEDs, with your hero, the boss, a block for every day and the XP it brought. It never names your habits (web version only).
 - **Evening reminder:** a notification from the phone itself, only on evenings when something is still open.
 - **A tour:** after your first habit, a short walk through every tab points out what everything does. Settings shows it again.
 - **Backups:** everything lives on the phone only. Settings saves it as a text file and loads it again, also on another phone (in Expo Go: as text through the share menu). The weekly report asks for a new one when the last is two weeks old.

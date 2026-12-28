@@ -8,7 +8,8 @@ import { NATIVE } from './theme';
 
 // The web version, opened from the phone's Home Screen or in a browser tab on a phone.
 const installed = !NATIVE && matchMedia('(display-mode: standalone)').matches;
-export const inTab = !NATIVE && !installed && matchMedia('(pointer: coarse)').matches;
+export const touch = !NATIVE && matchMedia('(pointer: coarse)').matches;
+export const inTab = touch && !installed;
 if (!NATIVE) {
   if (!__DEV__) navigator.serviceWorker?.register('/sw.js').catch(() => {}); // public/sw.js keeps the app for offline use
   if (installed) navigator.storage?.persist?.().catch(() => {}); // a full phone shouldn't clear your habits
@@ -17,12 +18,13 @@ if (!NATIVE) {
   if (audioSession) audioSession.type = 'ambient';
 }
 
-// Saves a text file, or hands its text to the phone's share menu. False when you closed that menu.
-export async function saveFile(name: string, text: string) {
-  if (NATIVE) return (await Share.share({ message: text })).action !== Share.dismissedAction;
-  const file = new File([text], name, { type: 'text/plain' }), link = document.createElement('a');
+// Saves a backup's text or a picture as a file, or hands it to the phone's share menu. False when you closed that menu.
+export async function saveFile(name: string, data: string | Blob) {
+  if (NATIVE) return (await Share.share({ message: data as string })).action !== Share.dismissedAction; // pictures are for the web only
+  const file = new File([data], name, { type: typeof data === 'string' ? 'text/plain' : data.type }), link = document.createElement('a');
   // Only iPhones have `standalone`: an app on the Home Screen can't download there, but its share menu has "Save to Files".
-  if ('standalone' in navigator && navigator.canShare?.({ files: [file] })) {
+  // A picture goes to that menu on every phone, because it is for a chat or a story.
+  if (('standalone' in navigator || (touch && typeof data !== 'string')) && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file] });
       return true;

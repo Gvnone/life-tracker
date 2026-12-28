@@ -2,7 +2,7 @@
 import { at, BIG, BOSS_ART, HERO_ART, ICONS, ITEM_ART, PET_ART, TINY, widthOf } from './art.ts';
 import {
   addDays, BADGES, BOSSES, CLASSES, countOn, create, edit, EVERY_DAY, history, isDue, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PETS, play, rankOf, rate, recap, reminders,
-  exercises, liftText, resume, setCount, setDays, setLifts, span, statLevel, STAT_KEYS, stepOf, ticksFor, timeLeft, timeUp, todayKey, toggle, type Buy, type Habit,
+  exercises, liftText, resume, setCount, setDays, setLifts, span, statLevel, STAT_KEYS, stepOf, ticksFor, timeLeft, timeUp, todayKey, toggle, weekOf, type Buy, type Habit,
 } from './habits.ts';
 import { minutesIn, PRESETS } from './presets.ts';
 
@@ -207,6 +207,10 @@ eq([reminders([], friday, 20), reminders([pause(gym, '2026-12-18')], friday, 20)
 // Reports. Sunday to Monday: the week before. Five days done, the weekend missed, the boss beaten.
 const week = recap(beaten, [], '2026-12-20', '2026-12-21');
 eq(week, { away: false, from: mon, days: 7, due: 7, quests: 5, perfect: false, xp: 235, gold: 60, damage: 20, knockouts: 0, fined: 0, tokens: 0, boss: play(beaten, '2026-12-20').boss });
+// The picture of a week tells the same as its report, whatever came after it; of a running week it shows the days so far.
+const later = beaten.map(x => ({ ...x, done: [...x.done, '2026-12-21', '2026-12-22'] }));
+eq([weekOf(later, [], mon, '2026-12-23')].map(w => [w.days.length, w.xp, w.perfect, w.game.boss]), [[7, 235, false, play(beaten, '2026-12-20').boss]]);
+eq([weekOf([habit(span(mon, 7), mon)], [], mon, '2026-12-22'), weekOf([habit(span(mon, 3), mon)], [], mon, '2026-12-17')].map(w => [w.days.map(d => d.done), w.perfect]), [[[1, 1, 1, 1, 1, 1, 1], true], [[1, 1, 1, 0], false]]);
 // Wednesday to Saturday: since the last visit (Wednesday's quest was cleared, Thursday and Friday missed).
 const trip = [habit(['2026-12-14', '2026-12-15', '2026-12-16'], mon)];
 eq(recap(trip, [], '2026-12-16', '2026-12-19'), { away: true, from: '2026-12-16', days: 3, due: 3, quests: 1, perfect: false, xp: 12 + 25, gold: 10, damage: 20, knockouts: 0, fined: 0, tokens: 0, boss: null });

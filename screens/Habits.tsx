@@ -13,10 +13,10 @@ export const schedule = (h: Pick<Habit, 'days' | 'times'>) =>
   : h.days.join() === '5,6' ? tr('Weekends')
   : h.days.map(d => dayName(d, 3)).join(' ');
 
-type Props = { game: Game; habits: Habit[]; today: string; probe: Tally | null; onOpen: (id: string) => void; onAdd: () => void };
+type Props = { game: Game; habits: Habit[]; today: string; probe: Tally | null; onOpen: (id: string) => void; onAdd: () => void; onShare?: () => void };
 
 // How it is going: your days on the board, the last month, the days of the week, and every habit.
-export function Habits({ game, habits, today, probe, onOpen, onAdd }: Props) {
+export function Habits({ game, habits, today, probe, onOpen, onAdd, onShare }: Props) {
   const ended = history(habits, addDays(today, -84), 84), month = rate(ended.slice(-30)), before = rate(ended.slice(-60, -30));
   // Habits for any day of the week stay out of this: their misses always fall at the end of a week.
   const fixed = history(habits.filter(h => !h.times), addDays(today, -84), 84);
@@ -39,6 +39,12 @@ export function Habits({ game, habits, today, probe, onOpen, onAdd }: Props) {
             {tr('of what was due in the last 30 days got done.')}
             {before !== null && before !== month && ` ${month > before ? tr`That’s up from ${before}% in the 30 days before.` : tr`That’s down from ${before}% in the 30 days before.`}`}
           </Text>
+        </View>
+      )}
+
+      {onShare && (
+        <View ref={spot('share')} style={s.add}>
+          <Button kind="ghost" icon="share-outline" label={tr('Share your week')} onPress={onShare} />
         </View>
       )}
 

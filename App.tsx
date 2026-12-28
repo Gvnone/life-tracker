@@ -22,13 +22,13 @@ import { Board, LedIcon, type Show, WIPE_MS } from './board';
 import {
   addDays, BONUS, type Buy, countOn, create, daysBetween, type Draft, earliest, edit, EVERY_DAY, exercises, type Game, type Habit, history, isDay, isPaused, type Item,
   LEDS, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, setLifts, STATS, statLevel, stepOf,
-  timeLeft, type Timer, timeUp, todayKey,
+  timeLeft, type Timer, timeUp, todayKey, weekday, weekOf,
 } from './habits';
 import { buzz, HOURS, mayNotify, mute, openFile, planReminders, saveFile, sound, tickSound, writeUs } from './phone';
 import { dateText, type Lang, lang, LANGS, setLang, tr } from './lang';
 import { MN } from './mn';
 import { guess, local, type Preset, PRESETS } from './presets';
-import { battle, dayAt, type Fighter, type Fx, FX_MS, HIT_MS, MAX_WEEKS, type Moment, moment, MOMENT_MS, portrait, stall, title, year } from './scene';
+import { battle, dayAt, type Fighter, type Fx, FX_MS, HIT_MS, MAX_WEEKS, type Moment, moment, MOMENT_MS, portrait, poster, stall, title, year } from './scene';
 import { Editor, HabitSheet } from './screens/Habit';
 import { Habits } from './screens/Habits';
 import { Hero } from './screens/Hero';
@@ -39,6 +39,7 @@ import { Start } from './screens/Start';
 import { Countdown } from './screens/Countdown';
 import { Today } from './screens/Today';
 import { type Tab, Tour } from './screens/Tour';
+import { Week } from './screens/Week';
 import { Workout } from './screens/Workout';
 import { C, dress, F, type Led, LED_INK, motion, NATIVE, onPaint, paint, RANK_INK } from './theme';
 import { cap, Card, type Gain, Icon, list, low, type Note, plural, Press, spot, Toast, WIDE } from './ui';
@@ -70,7 +71,7 @@ async function speak(l: Lang) {
 }
 const phoneLang = () => ((NATIVE ? Intl.DateTimeFormat().resolvedOptions().locale : navigator.language).startsWith('mn') ? 'mn' : 'en');
 type Big = Omit<Moment, 'at' | 'hero'> & { title: string; gains?: Gain[]; lines: string[] };
-type Open = { sheet: 'habit' | 'edit' | 'timer'; id: string } | { sheet: 'new' } | { sheet: 'workout'; id: string; day: string } | { sheet: 'settings'; importing?: boolean };
+type Open = { sheet: 'habit' | 'edit' | 'timer'; id: string } | { sheet: 'new' } | { sheet: 'workout'; id: string; day: string } | { sheet: 'settings'; importing?: boolean } | { sheet: 'week'; monday: string };
 const owns = (bought: Buy[], item: string) => item === 'amber' || bought.some(b => b.item === item);
 const words = (lines: (string | false | 0 | null | undefined)[]) => lines.filter((l): l is string => !!l);
 
@@ -411,6 +412,13 @@ function Tracker() {
     const text = await openFile();
     return text !== null && importSave(text);
   };
+  const sharePicture = async (monday: string, picture: Promise<Blob>) => {
+    try {
+      await saveFile(`my-week-${monday}.png`, await picture);
+    } catch {
+      say({ title: tr('Could not make the picture'), text: tr('Nothing was lost. Try again.'), tone: C.hp });
+    }
+  };
   const feedback = () => writeUs().catch(() => say({ title: tr('No mail app found'), text: tr('Write to contact@duulga.dev.'), tone: C.hp }));
 
   // A year of days for the board, from your first Monday while it still fits.
@@ -420,11 +428,21 @@ function Tracker() {
     return history(habits, from, daysBetween(from, today) + 1);
   }, [habits, today]);
 
+  const fighter = (g: Game): Fighter => ({
+    look: g.class ?? 'Novice', led: LED_INK[led], cape: g.rank === 'E' ? '' : RANK_INK[g.rank], hp: g.hp, max: g.max, xp: g.into / g.next, pet,
+  });
+  const shared = open?.sheet === 'week' ? open.monday : '', lastMonday = addDays(mondayOf(today), -7), hadLast = history(habits, lastMonday, 7).some(d => d.due);
+  // This week, or last week's as long as this one has nothing to show.
+  const shareWeek = () => setOpen({ sheet: 'week', monday: hadLast && !days.slice(-1 - weekday(today)).some(d => d.done) ? lastMonday : mondayOf(today) });
+  const picture = useMemo(() => {
+    if (!shared) return null;
+    const week = weekOf(habits, bought, shared, today);
+    return poster({ ...week, view: { hero: fighter(week.game), boss: week.game.boss, hour: 19.5, fx: [] } });
+  }, [shared, habits, bought, today, led, pet, tongue]);
+
   if (!loaded) return <View style={s.screen} />;
   const fresh = !habits.length, lit = LED_INK[led], tone = RANK_INK[game.rank], { boss } = game;
-  const hero: Fighter = {
-    look: game.class ?? 'Novice', led: lit, cape: game.rank === 'E' ? '' : tone, hp: game.hp, max: game.max, xp: game.into / game.next, was: xpWas, pet,
-  };
+  const hero: Fighter = { ...fighter(game), was: xpWas };
   const [show, label]: [Show, string] =
     card ? [{ id: `card${cards.at}`, draw: t => moment({ ...card, hero, at: cards.at }, t), until: cards.at + MOMENT_MS }, card.title]
     : fresh ? [{ id: 'title', draw: t => title(lit, t), until: 0 }, 'Life tracker']
@@ -448,7 +466,7 @@ function Tracker() {
         <View style={s.grow} key={fresh ? 'start' : tab} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'}>
           {fresh ? <Start onLang={chooseLang} hour={hour} onHour={chooseHour} onStart={start} onOwn={() => setOpen({ sheet: 'new' })} onLoad={() => setOpen({ sheet: 'settings', importing: true })} />
             : tab === 'today' ? <Today game={game} habits={habits} today={today} day={day || today} timer={timer} onDay={setDay} onCount={count} onLog={log} onTimer={id => setOpen({ sheet: 'timer', id })} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
-            : tab === 'habits' ? <Habits game={game} habits={habits} today={today} probe={days[probe] ?? null} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
+            : tab === 'habits' ? <Habits game={game} habits={habits} today={today} probe={days[probe] ?? null} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} onShare={NATIVE ? undefined : shareWeek} />
             : tab === 'hero' ? <Hero game={game} onSettings={() => setOpen({ sheet: 'settings' })} />
             : <Shop game={game} bought={bought} led={led} pet={pet} onBuy={buy} onLed={pickLed} onPet={setPet} />}
         </View>
@@ -527,10 +545,20 @@ function Tracker() {
           game={game}
           habits={habits}
           onBackup={needsBackup(habits, backup, today) ? exportSave : undefined}
+          onShare={NATIVE || report.away ? undefined : () => setOpen({ sheet: 'week', monday: report.from })}
           onClose={() => {
             setReport(null);
             openTab('today');
           }}
+        />
+      )}
+      {picture && (
+        <Week
+          last={shared === lastMonday}
+          onLast={hadLast ? last => setOpen({ sheet: 'week', monday: last ? lastMonday : mondayOf(today) }) : undefined}
+          picture={picture}
+          onShare={made => sharePicture(shared, made)}
+          onClose={close}
         />
       )}
       {notes[0] && <Toast key={notes[0].id} note={notes[0]} top={(open || report ? insets.top : under) + 8} onClose={hush} />}

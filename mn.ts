@@ -60,6 +60,7 @@ export const MN: Record<string, string> = {
   'VICTORY': 'ЯЛАЛТ',
   'PERFECT': 'ТӨГС',
   'WEEK': '7ХОНОГ',
+  'MY': 'МИНИЙ',
   'Your last {0}, a light for every day': 'Сүүлийн {0}, өдөр бүр нэг гэрэл',
   '{0}, level {1}, rank {2}': '{0}, {1}-р түвшин, {2} зэрэг',
   'The shop. You have {0} gold': 'Дэлгүүр. Танд {0} алт байна',
@@ -521,6 +522,9 @@ export const MN: Record<string, string> = {
   'Your year in lights': 'Гэрлээр зурсан жил',
   'A light for every day; touch one to look back. Below it you see how your last 30 days went and which weekday is the hardest.':
     'Өдөр бүр нэг гэрэл; хүрээд эргэн хараарай. Доор нь сүүлийн 30 өдөр ямар байсныг, аль гараг хамгийн хэцүү байдгийг харна.',
+  'Show your week': 'Долоо хоногоо харуулаарай',
+  'Makes a picture of this week or the last one, for a friend or a story. It doesn’t name your habits.':
+    'Энэ болон өнгөрсөн долоо хоногоо зураг болгоод найздаа илгээж, сторидоо тавьж болно. Дадлуудын тань нэр зурагт гарахгүй.',
   'Open a habit': 'Дадлаа нээж үзээрэй',
   'Tap one for its streak and its calendar, where you can fix any day. There you also pause it, or change, move or delete it with the pencil.':
     'Дадал дээрээ дарвал хэдэн өдөр дараалсныг болон хуанлийг нь харна. Хуанли дээр ямар ч өдрийг засаж болно. Мөн тэндээс түр зогсоож, харандаагаар нь өөрчилж, зөөж, устгаж болно.',
@@ -538,6 +542,16 @@ export const MN: Record<string, string> = {
   'Make it yours': 'Өөрийнхөөрөө болгоорой',
   'Buy a companion that walks with you, or another colour for all the lights. That was everything. Have fun!':
     'Тантай хамт явах аяны нөхөр, эсвэл бүх гэрэлдээ өөр өнгө аваарай. Ингээд боллоо. Амжилт хүсье!',
+
+  // The picture of your week
+  'This week|picture': 'Энэ 7 хоног',
+  'Last week|picture': 'Өмнөх 7 хоног',
+  'Share your week': 'Долоо хоногоо хуваалцах',
+  'Share': 'Хуваалцах',
+  'Save the picture': 'Зургийг хадгалах',
+  'Could not make the picture': 'Зургийг үүсгэж чадсангүй',
+  'A picture with your hero, the boss, a block for every day and the XP you earned. It doesn’t name your habits.':
+    'Таны баатар, босс, өдөр бүрийн дөрвөлжин, олсон XP-г харуулсан зураг. Дадлуудын тань нэр гарахгүй.',
 
   // The reports
   'Last week': 'Өнгөрсөн долоо хоног',
