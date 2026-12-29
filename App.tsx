@@ -24,7 +24,7 @@ import {
   LEDS, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, setLifts, STATS, statLevel, stepOf,
   timeLeft, type Timer, timeUp, todayKey, weekday, weekOf,
 } from './habits';
-import { buzz, HOURS, mayNotify, mute, openFile, planReminders, saveFile, sound, tickSound, writeUs } from './phone';
+import { buzz, HOURS, mayNotify, mute, openFile, planReminders, ringsAt, saveFile, sound, tickSound, writeUs } from './phone';
 import { dateText, type Lang, lang, LANGS, setLang, tr } from './lang';
 import { MN } from './mn';
 import { guess, local, type Preset, PRESETS } from './presets';
@@ -364,7 +364,7 @@ function Tracker() {
     };
     keep(h);
     if (NATIVE || h === null || (await planReminders(habits, h))) return;
-    keep(null);
+    keep(ringsAt());
     say({ title: tr('Could not set the reminder'), text: tr('Check your internet and try again.'), tone: C.hp });
   };
   const chooseLang = async (l: Lang) => {

@@ -144,6 +144,8 @@ LogBox.ignoreLogs(['not fully supported in Expo Go', 'unavailable in Expo Go']);
 // the words wait on this phone, where public/sw.js shows them. On an iPhone this exists only on the Home Screen.
 export const canRemind = NATIVE || (!__DEV__ && 'PushManager' in window && 'serviceWorker' in navigator);
 const PUSH = 'push.v1'; // the key this phone signs its reminders with, and what the server was last told
+// The hour the server last agreed to: a change that fails leaves the reminder there.
+export const ringsAt = (): number | null => JSON.parse(JSON.parse(localStorage.getItem(PUSH) ?? '{}').told ?? '{}').hour ?? null;
 async function ring(habits: Habit[], hour: number | null) {
   await navigator.serviceWorker.register('/sw.js'); // fails here instead of waiting below for one that never comes
   const { pushManager } = await navigator.serviceWorker.ready;
