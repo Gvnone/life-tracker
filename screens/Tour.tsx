@@ -19,8 +19,7 @@ const steps = (): { tab: Tab; at: Spot; title: string; text: string }[] => [
   { tab: 'habits', at: 'line', title: tr('Open a habit'), text: tr('Tap one for its streak and its calendar, where you can fix any day. There you also pause it, or change, move or delete it with the pencil.') },
   { tab: 'hero', at: 'stats', title: tr('Grow your hero'), text: tr`Every habit trains a stat, and each stat level is a bonus from the next day on. At level ${CLASS_LEVEL} your best stat gives you a class. Every 10 levels bring a new rank.` },
   { tab: 'hero', at: 'bosses', title: tr('Bosses and badges'), text: tr`There are ${BOSSES.length} bosses to meet and ${BADGES.length} badges to earn. Your last badge is your title.` },
-  { tab: 'hero', at: 'gear', title: tr('Settings'), text: NATIVE ? tr('Behind the gear: the language, sound, an evening reminder, backups to keep or move your habits, feedback, a reset, and this tour.')
-    : tr('Behind the gear: the language, sound, backups to keep or move your habits, feedback, a reset, and this tour.') },
+  { tab: 'hero', at: 'gear', title: tr('Settings'), text: tr('Behind the gear: the language, sound, an evening reminder, backups to keep or move your habits, feedback, a reset, and this tour.') },
   { tab: 'shop', at: 'items', title: tr('Spend your gold'), text: tr`Help for a bad day, or for a good one. Quests and bosses bring gold, and a week with every quest cleared ${PERFECT.gold} more. You can undo a purchase right after it.` },
   { tab: 'shop', at: 'friends', title: tr('Make it yours'), text: tr('Buy a companion that walks with you, or another colour for all the lights. That was everything. Have fun!') },
 ];

@@ -246,6 +246,8 @@ export const MN: Record<string, string> = {
   'Bomb thrown': 'Бөмбөг шидлээ',
   'Notifications are off': 'Мэдэгдэл хаалттай байна',
   'Allow them for this app in the phone’s settings.': 'Утасныхаа тохиргооноос энэ аппын мэдэгдлийг зөвшөөрөөрэй.',
+  'Could not set the reminder': 'Сануулга тавьж чадсангүй',
+  'Check your internet and try again.': 'Интернэтээ шалгаад дахин оролдоорой.',
   'Backup saved': 'Нөөц хуулбар хадгалагдлаа',
   'The file is called {0}.': 'Файлын нэр: {0}.',
   'Could not save the backup': 'Нөөц хуулбарыг хадгалж чадсангүй',
@@ -458,7 +460,12 @@ export const MN: Record<string, string> = {
   'Language': 'Хэл',
   'Evening reminder': 'Оройн сануулга',
   'Only when something is still open.': 'Зөвхөн хийгээгүй дадал үлдсэн үед.',
-  'The web version can’t send reminders. Set a daily alarm in your phone’s clock instead.': 'Вэб хувилбар сануулга илгээж чадахгүй. Оронд нь утсандаа өдөр бүрийн сэрүүлэг тавиарай.',
+  'Only when something is still open, up to 15 minutes after the hour. Our server knows when to send it, but never sees your habits.':
+    'Зөвхөн хийгээгүй дадал үлдсэн үед, сонгосон цагаас хойш 15 минутын дотор ирнэ. Манай сервер хэзээ илгээхийг л мэднэ, дадлуудыг тань хэзээ ч харахгүй.',
+  'This browser can’t show reminders. On an iPhone they work once the app is on your Home Screen and you open it there.':
+    'Энэ хөтөч сануулга харуулж чадахгүй. iPhone дээр аппыг нүүр дэлгэцэндээ нэмээд тэндээсээ нээвэл сануулга ажиллана.',
+  'Nothing left for today': 'Өнөөдөр хийх зүйл үлдсэнгүй',
+  'Everything that was due is done.': 'Хийх ёстой бүхнээ хийчихлээ.',
   'Off': 'Үгүй',
   'No reminder': 'Сануулгагүй',
   'Daily quest reminder': 'Өдрийн даалгаврын сануулга',
@@ -535,8 +542,6 @@ export const MN: Record<string, string> = {
   'There are {0} bosses to meet and {1} badges to earn. Your last badge is your title.': 'Нийт {0} босс, {1} медаль таныг хүлээж байна. Сүүлд авсан медаль тань таны цол болно.',
   'Behind the gear: the language, sound, an evening reminder, backups to keep or move your habits, feedback, a reset, and this tour.':
     'Энэ товчны цаана: хэл, дуу, оройн сануулга, дадлуудаа хадгалах, зөөх нөөц хуулбар, санал хүсэлт, шинээр эхлэх, мөн энэ танилцуулга.',
-  'Behind the gear: the language, sound, backups to keep or move your habits, feedback, a reset, and this tour.':
-    'Энэ товчны цаана: хэл, дуу, дадлуудаа хадгалах, зөөх нөөц хуулбар, санал хүсэлт, шинээр эхлэх, мөн энэ танилцуулга.',
   'Help for a bad day, or for a good one. Quests and bosses bring gold, and a week with every quest cleared {0} more. You can undo a purchase right after it.':
     'Хэцүү өдөрт ч, сайхан өдөрт ч хэрэг болох зүйлс. Даалгавар, босс алт өгнө, бүх даалгавраа биелүүлсэн долоо хоног нэмээд {0} алт өгнө. Худалдан авалтаа тэр дор нь буцааж болно.',
   'Make it yours': 'Өөрийнхөөрөө болгоорой',

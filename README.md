@@ -25,7 +25,7 @@ A habit tracker for your phone that plays like a role-playing game. You are the 
 - **How it is going:** a light for every day of the last year, your last 30 days against the 30 before, your best and hardest weekday, and a calendar for every habit.
 - **Reports:** last week on your first visit of a new one, or what happened while you were away.
 - **A picture to share:** your week in LEDs, with your hero, the boss, a block for every day and the XP it brought. It never names your habits (web version only).
-- **Evening reminder:** a notification from the phone itself, only on evenings when something is still open.
+- **Evening reminder:** a notification at the hour you pick, only on evenings when something is still open. In the web version a small server sends it; it never sees your habits.
 - **A tour:** after your first habit, a short walk through every tab points out what everything does. Settings shows it again.
 - **Backups:** everything lives on the phone only. Settings saves it as a text file and loads it again, also on another phone (in Expo Go: as text through the share menu). The weekly report asks for a new one when the last is two weeks old.
 - **Reset:** Settings can also delete everything, to start over.
@@ -47,7 +47,7 @@ npm run build
 npx expo serve
 ```
 
-`npm run build` puts the web version in `dist/`, ready for any static host with https. Open it on a phone, add it to the Home Screen, and it starts like an app and works without internet. It can't buzz or send the evening reminder; the rest is the same.
+`npm run build` puts the web version in `dist/`, ready for any static host with https. Open it on a phone, add it to the Home Screen, and it starts like an app and works without internet. It can't buzz; the rest is the same. The evening reminder also needs the two functions in [api](api), which run on Vercel without a database or any keys to set up.
 
 ## How it is built
 
@@ -56,6 +56,7 @@ npx expo serve
 - **The sounds, the app icon and the picture for shared links come from small scripts** without extra packages: `node assets/sfx/make.mjs` and `node assets/icons.mjs` make them again.
 - **English is the key:** the texts stand in the code as `` tr`…` `` and [mn.ts](mn.ts) holds the Mongolian for each. A test reads the code and fails when a text has no translation, or a translation no text ([lang.test.mjs](lang.test.mjs)).
 - **The web version works offline** through a small service worker ([public/sw.js](public/sw.js)); after each build, [offline.mjs](offline.mjs) tells it which files to keep.
+- **The web version's evening reminder keeps the habits on the phone:** a daily timer at Vercel ([api/remind.mjs](api/remind.mjs)) only holds the phone's push address and the days with something open. When it goes off, [api/ring.mjs](api/ring.mjs) sends a push without any words, signed with a key the phone made for itself, and the service worker fills in the words the app left there.
 - Everything has a label for screen readers, and with reduced motion on, the board only shows how things end.
 
 ## Test

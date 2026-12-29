@@ -2,7 +2,7 @@
 import { type AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { Linking, LogBox, Platform, Share } from 'react-native';
-import { type Habit, reminders } from './habits';
+import { type Habit, reminders, todayKey } from './habits';
 import { tr } from './lang';
 import { NATIVE } from './theme';
 
@@ -140,29 +140,65 @@ const CHANNEL = 'reminders'; // Android files notifications under a channel
 const notifications = () => import('expo-notifications');
 LogBox.ignoreLogs(['not fully supported in Expo Go', 'unavailable in Expo Go']);
 
-// The phone's reminders are planned again from scratch after every change, one update at a time so two quick ticks
-// can't leave doubles behind.
-let planning = Promise.resolve(), planned = false;
+// A web page can't set an alarm, so a small server (api/) rings at the hour. It only learns which days still have something open:
+// the words wait on this phone, where public/sw.js shows them. On an iPhone this exists only on the Home Screen.
+export const canRemind = NATIVE || (!__DEV__ && 'PushManager' in window && 'serviceWorker' in navigator);
+const PUSH = 'push.v1'; // the key this phone signs its reminders with, and what the server was last told
+async function ring(habits: Habit[], hour: number | null) {
+  await navigator.serviceWorker.register('/sw.js'); // fails here instead of waiting below for one that never comes
+  const { pushManager } = await navigator.serviceWorker.ready;
+  let { key, told } = JSON.parse(localStorage.getItem(PUSH) ?? '{}') as { key?: JsonWebKey; told?: string }, sub = await pushManager.getSubscription();
+  const tell = async (news: object) => {
+    const body = JSON.stringify({ endpoint: sub?.endpoint, ...news });
+    if (body === told) return;
+    const { ok, status } = await fetch('/api/remind', { method: 'POST', body });
+    if (!ok) throw new Error(`reminder ${status}`);
+    localStorage.setItem(PUSH, JSON.stringify({ key, told: body }));
+  };
+  if (hour === null) {
+    if (sub) await tell({ days: [] }).catch(() => {}); // offline: the server finds out when it next rings
+    await sub?.unsubscribe();
+    localStorage.removeItem(PUSH);
+    await caches.delete('reminders');
+    return;
+  }
+  if (!sub || !key) {
+    await sub?.unsubscribe();
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const { x, y, d } = await crypto.subtle.exportKey('jwk', pair.privateKey);
+    sub = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: await crypto.subtle.exportKey('raw', pair.publicKey) });
+    key = { x, y, d };
+    localStorage.setItem(PUSH, JSON.stringify({ key }));
+  }
+  // From midnight on, so that today's words are still there when it rings a little late.
+  const evenings = reminders(habits, new Date(`${todayKey()}T00:00`), hour).map(({ at, ...words }) => [todayKey(at), words] as const);
+  const done = { title: tr('Nothing left for today'), body: tr('Everything that was due is done.') };
+  await (await caches.open('reminders')).put('/reminders', new Response(JSON.stringify({ days: Object.fromEntries(evenings), done })));
+  await tell({ key, hour, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, days: evenings.map(([day]) => day) });
+}
+
+async function plan(habits: Habit[], hour: number | null) {
+  const N = await notifications();
+  await N.cancelAllScheduledNotificationsAsync();
+  if (hour === null) return;
+  for (const r of reminders(habits, new Date(), hour)) {
+    await N.scheduleNotificationAsync({
+      content: { title: r.title, body: r.body },
+      trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: r.at, channelId: CHANNEL },
+    });
+  }
+}
+// The reminders are planned again from scratch after every change, one update at a time so two quick ticks
+// can't leave doubles behind. False when it didn't work; the next change or start tries again.
+let planning = Promise.resolve(true), planned = !NATIVE && !!localStorage.getItem(PUSH);
 export const planReminders = (habits: Habit[], hour: number | null) => {
-  if (!NATIVE || (hour === null && !planned)) return; // nothing to cancel yet
+  if (!canRemind || (hour === null && !planned)) return planning; // nothing to cancel yet
   planned = true;
-  planning = planning
-    .then(async () => {
-      const N = await notifications();
-      await N.cancelAllScheduledNotificationsAsync();
-      if (hour === null) return;
-      for (const r of reminders(habits, new Date(), hour)) {
-        await N.scheduleNotificationAsync({
-          content: { title: r.title, body: r.body },
-          trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: r.at, channelId: CHANNEL },
-        });
-      }
-    })
-    .catch(() => {});
+  return (planning = planning.then(() => (NATIVE ? plan : ring)(habits, hour)).then(() => true, () => false));
 };
 export async function mayNotify() {
-  if (!NATIVE) return true;
   try {
+    if (!NATIVE) return (await Notification.requestPermission()) === 'granted';
     const N = await notifications();
     // Android 13 and up only asks once a channel exists.
     if (Platform.OS === 'android') {

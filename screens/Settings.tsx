@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { HEAL_HP, KO_XP, MISS_HP, PERFECT, QUEST_GOLD, QUEST_XP } from '../habits';
 import { dateText, type Lang, lang, LANGS, tr } from '../lang';
-import { HOURS } from '../phone';
+import { canRemind, HOURS } from '../phone';
 import { C, NATIVE } from '../theme';
 import { Button, Chip, Field, Sheet, ts } from '../ui';
 
@@ -14,10 +14,18 @@ export const Languages = ({ onLang }: { onLang: (l: Lang) => void }) => (
 );
 
 export const Reminder = ({ hour, onHour }: { hour: number | null; onHour: (h: number | null) => void }) => (
-  <View style={s.chips} accessibilityRole="radiogroup">
-    <Chip label={tr('Off')} on={hour === null} onPress={() => onHour(null)} a11y={tr('No reminder')} style={s.hour} />
-    {HOURS.map(h => <Chip key={h} label={`${h}:00`} on={hour === h} onPress={() => onHour(h)} style={s.hour} />)}
-  </View>
+  <Field
+    label={tr('Evening reminder')}
+    hint={NATIVE ? tr('Only when something is still open.') : canRemind ? tr('Only when something is still open, up to 15 minutes after the hour. Our server knows when to send it, but never sees your habits.')
+      : tr('This browser can’t show reminders. On an iPhone they work once the app is on your Home Screen and you open it there.')}
+  >
+    {canRemind && (
+      <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel={tr('Evening reminder')}>
+        <Chip label={tr('Off')} on={hour === null} onPress={() => onHour(null)} a11y={tr('No reminder')} style={s.hour} />
+        {HOURS.map(h => <Chip key={h} label={`${h}:00`} on={hour === h} onPress={() => onHour(h)} style={s.hour} />)}
+      </View>
+    )}
+  </Field>
 );
 
 const rules = () => [
@@ -43,9 +51,7 @@ export function Settings({ onLang, importing, hour, soundOn, backup, onHour, onS
             <Languages onLang={onLang} />
           </Field>
 
-          <Field label={tr('Evening reminder')} hint={NATIVE ? tr('Only when something is still open.') : tr('The web version can’t send reminders. Set a daily alarm in your phone’s clock instead.')}>
-            {NATIVE && <Reminder hour={hour} onHour={onHour} />}
-          </Field>
+          <Reminder hour={hour} onHour={onHour} />
 
           <Field label={tr('Sound')}>
             <View style={s.chips} accessibilityRole="radiogroup">

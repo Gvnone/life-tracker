@@ -358,8 +358,14 @@ function Tracker() {
 
   const chooseHour = async (h: number | null) => {
     if (h !== null && !(await mayNotify())) return say({ title: tr('Notifications are off'), text: tr('Allow them for this app in the phone’s settings.'), tone: C.hp });
-    setHour(h);
-    AsyncStorage.setItem(REMIND, h === null ? '' : String(h));
+    const keep = (to: number | null) => {
+      setHour(to);
+      AsyncStorage.setItem(REMIND, to === null ? '' : String(to));
+    };
+    keep(h);
+    if (NATIVE || h === null || (await planReminders(habits, h))) return;
+    keep(null);
+    say({ title: tr('Could not set the reminder'), text: tr('Check your internet and try again.'), tone: C.hp });
   };
   const chooseLang = async (l: Lang) => {
     await speak(l);

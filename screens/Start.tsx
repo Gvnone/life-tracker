@@ -3,9 +3,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LedIcon } from '../board';
 import { type Lang, tr } from '../lang';
-import { inTab } from '../phone';
+import { canRemind, inTab } from '../phone';
 import { guess, local, type Preset, PRESETS } from '../presets';
-import { C, NATIVE, STAT_INK } from '../theme';
+import { C, STAT_INK } from '../theme';
 import { Button, Field, Lamp, plural, Row, Screen, ts, WIDE } from '../ui';
 import { schedule } from './Habits';
 import { Languages, Reminder } from './Settings';
@@ -43,11 +43,7 @@ export function Start({ onLang, hour, onHour, onStart, onOwn, onLoad }: Props) {
           })}
         </View>
         <View style={s.more}>
-          {NATIVE && (
-            <Field label={tr('Evening reminder')} hint={tr('Only when something is still open.')}>
-              <Reminder hour={hour} onHour={onHour} />
-            </Field>
-          )}
+          {canRemind && <Reminder hour={hour} onHour={onHour} />}
           <Button kind="ghost" label={tr('Load a backup')} onPress={onLoad} />
         </View>
       </Screen>
