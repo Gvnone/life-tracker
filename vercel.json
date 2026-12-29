@@ -2,5 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "buildCommand": "npm run build",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "functions": {
+    "api/ring.mjs": { "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "reminders", "maxDeliveries": 3, "retryAfterSeconds": 120 }] }
+  }
 }
