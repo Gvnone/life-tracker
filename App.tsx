@@ -20,7 +20,7 @@ import Svg, { Path } from 'react-native-svg';
 import type { IconArt } from './art';
 import { Board, LedIcon, type Show, WIPE_MS } from './board';
 import {
-  addDays, BONUS, type Buy, countOn, create, daysBetween, type Draft, earliest, edit, EVERY_DAY, exercises, type Game, type Habit, history, isDay, isPaused, type Item,
+  addDays, BONUS, type Buy, countOn, create, daysBetween, type Draft, earliest, edit, EVERY_DAY, exercises, finish, type Game, type Habit, history, isDay, isPaused, type Item,
   LEDS, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, setLifts, settle, slip, slipped, STATS, statLevel, stepOf,
   stops, timeLeft, type Timer, timeUp, todayKey, weekday, weekOf,
 } from './habits';
@@ -326,7 +326,9 @@ function Tracker() {
   const start = (picked: Preset[]) => add(picked.map(local).map(p => ({ name: p.name, ...guess(p.name), days: p.days ?? EVERY_DAY, times: p.times, goal: p.goal, unit: p.unit, minutes: p.minutes, workout: p.workout, stop: p.stop })));
   const move = (id: string, by: number) =>
     setHabits(hs => {
-      const i = hs.findIndex(h => h.id === id), j = i + by;
+      const i = hs.findIndex(h => h.id === id);
+      let j = i + by;
+      while (hs[j]?.finished) j += by; // those stand in a list of their own
       if (i < 0 || j < 0 || j >= hs.length) return hs;
       const next = [...hs];
       [next[i], next[j]] = [next[j], next[i]];
@@ -336,6 +338,12 @@ function Tracker() {
     const i = habits.indexOf(h);
     setHabits(hs => hs.filter(x => x.id !== h.id));
     say({ title: tr`Deleted ${h.name}`, text: tr('Its history and XP went too.'), undo: () => setHabits(hs => [...hs.slice(0, i), h, ...hs.slice(i)]) });
+  };
+
+  const end = (h: Habit) => {
+    change(h.id, x => finish(x, today));
+    sound('clear');
+    say({ title: tr`${h.name} is finished`, text: tr('It keeps its XP. You find it at the bottom of Habits.'), undo: () => change(h.id, () => h) });
   };
 
   // A new light colour repaints the whole app (see `paint`).
@@ -500,6 +508,7 @@ function Tracker() {
           onTimer={habit.minutes && !isPaused(habit, today) && !habit.done.includes(today) ? () => setOpen({ sheet: 'timer', id: habit.id }) : undefined}
           onEdit={() => setOpen({ sheet: 'edit', id: habit.id })}
           onPause={() => change(habit.id, h => (isPaused(h, today) ? resume : pause)(h, today))}
+          onFinish={() => end(habit)}
           onClose={close}
         />
       )}
@@ -529,8 +538,8 @@ function Tracker() {
         <Editor
           habit={habit}
           ideas={habit || fresh ? [] : PRESETS.filter(p => !habits.some(h => [p.name, MN[p.name]].some(n => n.toLowerCase() === h.name.toLowerCase()))).map(local)} // the start screen has them too
-          first={at === 0}
-          last={at === habits.length - 1}
+          first={habits.slice(0, at).every(h => h.finished)}
+          last={habits.slice(at + 1).every(h => h.finished)}
           onSave={d => (habit ? change(habit.id, h => edit(h, d, today)) : add([d]))}
           onMove={by => habit && move(habit.id, by)}
           onRemove={() => habit && remove(habit)}

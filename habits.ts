@@ -23,6 +23,8 @@ export type Habit = {
   was?: ({ to: string } & Plan)[];
   // Breaks: not due from `from` until (not on) `to`, or until you resume it.
   paused?: { from: string; to?: string }[];
+  // You are done with it: a break without an end, so it keeps all it earned.
+  finished?: boolean;
   // A habit to stop ("No smoking") counts by itself: from this day on, every day without a slip is done once it is over.
   stop?: string;
   slips?: string[];
@@ -154,8 +156,9 @@ export function edit(old: Habit, { days, times, stop, ...d }: Draft, today: stri
 }
 // A paused habit keeps its history, XP and streak, and asks for nothing until you resume it.
 export const pause = (h: Habit, today: string): Habit => ({ ...h, paused: [...(h.paused ?? []), { from: today }] });
-export const resume = (h: Habit, today: string): Habit =>
+export const resume = ({ finished: _, ...h }: Habit, today: string): Habit =>
   ({ ...h, paused: h.paused?.map(b => (b.to ? b : { ...b, to: today })).filter(b => b.from !== b.to) });
+export const finish = (h: Habit, today: string): Habit => ({ ...(isPaused(h, today) ? h : pause(h, today)), finished: true });
 
 // The game. Everything is worked out from the ticked days, oldest first, so unticking a day takes back what it gave.
 export const QUEST_XP = 25;
@@ -457,7 +460,7 @@ export function parseSave(text: string, today: string): Habit[] | null {
   const habits: Habit[] = [];
   for (const item of list) {
     if (!isObject(item)) return null;
-    const { id, name, stat, icon, created, done, days, times, was, paused, goal, unit, counts, minutes, workout, log, stop, slips } = item;
+    const { id, name, stat, icon, created, done, days, times, was, paused, goal, unit, counts, minutes, workout, log, finished, stop, slips } = item;
     if (typeof id !== 'string' || !id || typeof name !== 'string' || !name.trim() || !Array.isArray(done) || !done.every(isDay)) return null;
     const isPlan = (p: Record<string, unknown>) => (p.days === undefined || isWeek(p.days)) && (p.times === undefined || isTimes(p.times));
     if (!isPlan(item)) return null;
@@ -466,7 +469,7 @@ export function parseSave(text: string, today: string): Habit[] | null {
     if (goal !== undefined && !(Number.isInteger(goal) && (goal as number) > 1)) return null;
     if (counts !== undefined && !(isObject(counts) && Object.entries(counts).every(([d, n]) => isDay(d) && Number.isFinite(n) && (n as number) >= 0))) return null;
     if (minutes !== undefined && !isMinutes(minutes)) return null;
-    if (workout !== undefined && typeof workout !== 'boolean') return null;
+    if ([workout, finished].some(v => v !== undefined && typeof v !== 'boolean')) return null;
     if (stop !== undefined && !isDay(stop)) return null;
     if (slips !== undefined && !(Array.isArray(slips) && slips.every(isDay))) return null;
     if (log !== undefined && !(isObject(log) && Object.entries(log).every(([d, l]) => isDay(d) && Array.isArray(l) && l.length > 0 && l.every(isExercise)))) return null;
@@ -490,6 +493,7 @@ export function parseSave(text: string, today: string): Habit[] | null {
       ...(minutes !== undefined && { minutes: minutes as number }),
       ...(workout !== undefined && { workout: workout as boolean }),
       ...(log !== undefined && { log: log as Record<string, Exercise[]> }),
+      ...(finished !== undefined && { finished: finished as boolean }),
       ...(stop !== undefined && { stop }),
       ...(slips !== undefined && { slips: [...new Set(slips as string[])].sort() }),
     });

@@ -11,11 +11,11 @@ import { Button, Chip, Days, Field, plural, RoundButton, Sheet, Trend, ts } from
 import { schedule } from './Habits';
 
 type Props = {
-  habit: Habit; game: Game; today: string; onDay: (day: string) => void; onLog?: () => void; onTimer?: () => void; onEdit: () => void; onPause: () => void; onClose: () => void;
+  habit: Habit; game: Game; today: string; onDay: (day: string) => void; onLog?: () => void; onTimer?: () => void; onEdit: () => void; onPause: () => void; onFinish: () => void; onClose: () => void;
 };
 
 // One habit: its month, its numbers and what you can do with it.
-export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdit, onPause, onClose }: Props) {
+export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdit, onPause, onFinish, onClose }: Props) {
   const [month, setMonth] = useState(today.slice(0, 7)), { streak, best } = game.of[h.id], paused = isPaused(h, today);
   const share = rate(history([h], addDays(today, -30), 30)), first = `${month}-01`;
   const turn = (by: number) => setMonth(addDays(first, by > 0 ? 31 : -1).slice(0, 7));
@@ -33,10 +33,10 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdi
       left={<LedIcon name={h.icon ?? guess(h.name).icon} color={STAT_INK[h.stat]} size={40} unlit={false} />}
       right={<RoundButton icon="pencil" label={tr`Edit ${h.name}`} onPress={onEdit} />}
     >
-      {() => (
+      {close => (
         <>
           <Text style={ts.body}>
-            {paused ? tr('Paused. Your streak waits until you resume it.') : tr`${schedule(h)}. Trains ${tr(STATS[h.stat]).toLowerCase()}.`}
+            {h.finished ? tr('Finished. It keeps its XP and its streak.') : paused ? tr('Paused. Your streak waits until you resume it.') : tr`${schedule(h)}. Trains ${tr(STATS[h.stat]).toLowerCase()}.`}
             {(h.goal ?? 1) > 1 && ` ${tr`The goal is ${`${h.goal!.toLocaleString('en-GB')}${h.unit ? ` ${h.unit}` : ''}`} a day.`}`}
             {!!h.minutes && ` ${tr`The timer runs for ${plural(h.minutes, 'minute')}.`}`}
           </Text>
@@ -101,7 +101,20 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdi
             })}
           </View>
           <Text style={[ts.small, s.center]}>{h.stop ? tr('Tap a day you slipped.') : h.workout ? tr('Tap a day for its workout.') : tr('Tap a day to fix it.')}</Text>
-          <Button kind="ghost" icon={paused ? 'play' : 'pause'} label={paused ? tr('Resume') : tr('Pause for a while')} onPress={onPause} style={s.pause} />
+          <View style={s.breaks}>
+            <Button kind="ghost" icon={paused ? 'play' : 'pause'} label={h.finished ? tr('Start again') : paused ? tr('Resume') : tr('Pause for a while')} onPress={onPause} />
+            {!h.finished && (
+              <Button
+                kind="ghost"
+                icon="flag-outline"
+                label={tr('Finish this habit')}
+                onPress={() => {
+                  onFinish();
+                  close();
+                }}
+              />
+            )}
+          </View>
         </>
       )}
     </Sheet>
@@ -222,8 +235,8 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
           <Button label={habit ? tr('Save') : tr('Add habit')} disabled={!ready} onPress={() => save(close)} />
           {habit && (
             <View style={s.chips}>
-              <RoundButton icon="arrow-up" label={tr('Move up')} disabled={first} onPress={() => onMove(-1)} />
-              <RoundButton icon="arrow-down" label={tr('Move down')} disabled={last} onPress={() => onMove(1)} />
+              {!habit.finished && <RoundButton icon="arrow-up" label={tr('Move up')} disabled={first} onPress={() => onMove(-1)} />}
+              {!habit.finished && <RoundButton icon="arrow-down" label={tr('Move down')} disabled={last} onPress={() => onMove(1)} />}
               <Button
                 kind="danger"
                 label={tr('Delete')}
@@ -234,6 +247,7 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
                 }}
                 style={s.delete}
               />
+              {habit.done.length > 0 && !habit.finished && <Text style={ts.small}>{tr('Deleting takes its XP too. To keep that, tap the habit and finish it instead.')}</Text>}
             </View>
           )}
         </View>
@@ -265,7 +279,7 @@ const makeStyles = () => StyleSheet.create({
   lampToday: { borderWidth: 2, borderColor: C.led },
   lampSlip: { borderWidth: 2, borderColor: C.hp },
   date: { fontFamily: F.semi, fontSize: 15, color: C.ink },
-  pause: { marginTop: 16 },
+  breaks: { marginTop: 16, gap: 10 },
 
   form: { gap: 24 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

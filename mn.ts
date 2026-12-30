@@ -244,6 +244,8 @@ export const MN: Record<string, string> = {
   'For {0}.': 'Өдөр нь: {0}.',
   '{0}: slip noted': '{0}: тэсээгүйг тэмдэглэлээ',
   'It costs no HP. The days without one count from there again.': 'Үүнд HP хасагдахгүй. Дараагийн тэссэн өдрөөс дахин тоолно.',
+  '{0} is finished': '«{0}» дадлыг дуусгалаа',
+  'It keeps its XP. You find it at the bottom of Habits.': 'XP нь хэвээрээ. «Дадлууд» хуудасны доод хэсэгт байгаа.',
   '{0} is back at 0': '«{0}» дахин 0 боллоо',
   'Deleted {0}': '«{0}» дадлыг устгалаа',
   'Its history and XP went too.': 'Түүх, XP нь ч хамт устсан.',
@@ -283,7 +285,10 @@ export const MN: Record<string, string> = {
   'days clean': 'өдөр тэссэн',
   'slip': 'удаа тэсээгүй',
   'slips': 'удаа тэсээгүй',
+  'Finished. It keeps its XP and its streak.': 'Дууссан. XP, дараалал нь хэвээрээ.',
   'Tap a day you slipped.': 'Тэсээгүй өдрөө дараарай.',
+  'Start again': 'Дахин эхлэх',
+  'Finish this habit': 'Энэ дадлыг дуусгах',
   'Edit {0}': '{0}: засах',
   'Paused. Your streak waits until you resume it.': 'Түр зогссон. Үргэлжлүүлтэл дараалал тань хүлээнэ.',
   '{0}. Trains {1}.': '{0}. Хөгжүүлэх чадвар: {1}.',
@@ -336,6 +341,7 @@ export const MN: Record<string, string> = {
   'Move up': 'Дээш зөөх',
   'Move down': 'Доош зөөх',
   'Delete': 'Устгах',
+  'Deleting takes its XP too. To keep that, tap the habit and finish it instead.': 'Устгавал XP нь ч хамт устна. XP-г нь үлдээх бол дадлаа нээгээд дуусгаарай.',
   'Delete {0} and its {1}': '«{0}» дадлыг устгах ({1} хийсэн)',
   'star': 'од',
   'dumbbell': 'дамббелл',
@@ -411,6 +417,8 @@ export const MN: Record<string, string> = {
   'Every day of the week is at {0}%.': 'Долоо хоногийн бүх өдөр {0}% байна.',
   '{0}s go best ({1}%), {2}s are the hardest ({3}%).': 'Хамгийн сайн өдөр: {0} ({1}%). Хамгийн хэцүү өдөр: {2} ({3}%).',
   'Paused': 'Түр зогссон',
+  'Finished': 'Дууссан',
+  'Done {0}': '{0} хийсэн',
   'Counts by itself': 'Өөрөө тоологдоно',
   '{0}% in the last 30 days.': 'Сүүлийн 30 өдөрт {0}%.',
 
@@ -556,8 +564,8 @@ export const MN: Record<string, string> = {
   'Makes a picture of this week or the last one, for a friend or a story. It doesn’t name your habits.':
     'Энэ болон өнгөрсөн долоо хоногоо зураг болгоод найздаа илгээж, сторидоо тавьж болно. Дадлуудын тань нэр зурагт гарахгүй.',
   'Open a habit': 'Дадлаа нээж үзээрэй',
-  'Tap one for its streak and its calendar, where you can fix any day. There you also pause it, or change, move or delete it with the pencil.':
-    'Дадал дээрээ дарвал хэдэн өдөр дараалсныг болон хуанлийг нь харна. Хуанли дээр ямар ч өдрийг засаж болно. Мөн тэндээс түр зогсоож, харандаагаар нь өөрчилж, зөөж, устгаж болно.',
+  'Tap one for its streak and its calendar, where you can fix any day. There you also pause or finish it, or change, move or delete it with the pencil.':
+    'Дадал дээрээ дарвал хэдэн өдөр дараалсныг болон хуанлийг нь харна. Хуанли дээр ямар ч өдрийг засаж болно. Мөн тэндээс түр зогсоож, дуусгаж, харандаагаар нь өөрчилж, зөөж, устгаж болно.',
   'Grow your hero': 'Баатраа хөгжүүлээрэй',
   'Every habit trains a stat, and each stat level is a bonus from the next day on. At level {0} your best stat gives you a class. Every 10 levels bring a new rank.':
     'Дадал бүр нэг чадварыг хөгжүүлж, чадварын түвшин ахих бүрд маргаашаас нь давуу тал нэмэгдэнэ. {0}-р түвшинд хамгийн сайн чадвараас тань дүр тодорно. 10 түвшин тутамд шинэ зэрэг авна.',

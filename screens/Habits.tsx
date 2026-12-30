@@ -29,7 +29,7 @@ export function Habits({ game, habits, today, probe, onOpen, onAdd, onShare }: P
   const best = known[0], worst = known[known.length - 1];
   const list = (some: Habit[], first = false) =>
     some.map((h, i) => <View key={h.id} ref={i || !first ? undefined : spot('line')}><Line habit={h} game={game} today={today} onOpen={() => onOpen(h.id)} /></View>);
-  const paused = habits.filter(h => isPaused(h, today));
+  const finished = habits.filter(h => h.finished), paused = habits.filter(h => !h.finished && isPaused(h, today));
   return (
     <Screen>
       <Text style={[ts.body, s.center]}>
@@ -78,14 +78,20 @@ export function Habits({ game, habits, today, probe, onOpen, onAdd, onShare }: P
           {list(paused)}
         </>
       )}
+      {finished.length > 0 && (
+        <>
+          <Head title={tr('Finished')} />
+          {list(finished)}
+        </>
+      )}
     </Screen>
   );
 }
 
 // A habit with how often it got done in the last 30 days.
 function Line({ habit: h, game, today, onOpen }: { habit: Habit; game: Game; today: string; onOpen: () => void }) {
-  const month = rate(history([h], addDays(today, -30), 30)), { streak } = game.of[h.id];
-  const text = `${schedule(h)}${streak > 1 ? `, ${running(h, streak)}` : ''}`;
+  const month = h.finished ? null : rate(history([h], addDays(today, -30), 30)), { streak } = game.of[h.id], days = h.done.length;
+  const text = h.finished ? (h.stop ? running(h, days) : tr`Done ${plural(days, 'time')}`) : `${schedule(h)}${streak > 1 ? `, ${running(h, streak)}` : ''}`;
   return (
     <Row
       art={<LedIcon name={h.icon ?? guess(h.name).icon} color={STAT_INK[h.stat]} size={38} dim={isPaused(h, today) ? 0.35 : 1} unlit={false} />}
