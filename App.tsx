@@ -21,8 +21,8 @@ import type { IconArt } from './art';
 import { Board, LedIcon, type Show, WIPE_MS } from './board';
 import {
   addDays, BONUS, type Buy, countOn, create, daysBetween, type Draft, earliest, edit, EVERY_DAY, exercises, type Game, type Habit, history, isDay, isPaused, type Item,
-  LEDS, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, setLifts, STATS, statLevel, stepOf,
-  timeLeft, type Timer, timeUp, todayKey, weekday, weekOf,
+  LEDS, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, setLifts, settle, slip, slipped, STATS, statLevel, stepOf,
+  stops, timeLeft, type Timer, timeUp, todayKey, weekday, weekOf,
 } from './habits';
 import { buzz, HOURS, mayNotify, mute, openFile, planReminders, ringsAt, saveFile, sound, tickSound, writeUs } from './phone';
 import { dateText, type Lang, lang, LANGS, setLang, tr } from './lang';
@@ -93,7 +93,7 @@ function Tracker() {
   const [loaded, setLoaded] = useState(false);
   const [tongue, setTongue] = useState(lang); // the language, so that a new one draws everything again
   const [today, setToday] = useState(todayKey);
-  const [habits, setHabits] = useState<Habit[]>([]);
+  const [saved, setHabits] = useState<Habit[]>([]), habits = useMemo(() => saved.map(h => settle(h, today)), [saved, today]);
   const [bought, setBought] = useState<Buy[]>([]);
   const [hour, setHour] = useState<number | null>(null);
   const [led, setLed] = useState<Led>('amber');
@@ -144,7 +144,7 @@ function Tracker() {
       setTour(toured !== 'seen');
       if (isDay(kept)) setBackup(kept);
       // The first screen is compared with the last visit, to tell what happened while the app was closed.
-      if (saved && buys && isDay(last) && last < now) seen.current = { game: play(saved, last, buys), today: last };
+      if (saved && buys && isDay(last) && last < now) seen.current = { game: play(saved.map(h => settle(h, last)), last, buys), today: last };
       setLoaded(true);
     });
     // The app usually comes back from the background on a new day; while it is open, midnight moves it on.
@@ -226,6 +226,10 @@ function Tracker() {
     } else if (game.used > was.used) {
       say({ title: tr('Your rest token covered last night'), text: tr('No damage, and your streaks go on.') });
       sound('clear');
+    } else {
+      // A clean day of a habit to stop hits the boss at midnight.
+      const held = habits.find(h => stops(h, last) && h.done.includes(last));
+      if (held) react(was, { habit: held, day: last });
     }
   }
 
@@ -256,7 +260,7 @@ function Tracker() {
     const names = list(badges.map(b => tr(b)));
     if (badges.length) more.push({ title: badges.length > 1 ? tr`New badges: ${names}` : tr`New badge: ${names}` });
     if (k && statLevel(game.stats[k]) > statLevel(was.stats[k])) {
-      more.push({ title: tr`${tr(STATS[k])} is level ${statLevel(game.stats[k])}`, text: tr`From tomorrow: ${low(BONUS[k].says(game.tomorrow[k]))}.` });
+      more.push({ title: tr`${tr(STATS[k])} is level ${statLevel(game.stats[k])}`, text: on === today ? tr`From tomorrow: ${low(BONUS[k].says(game.tomorrow[k]))}.` : `${BONUS[k].says(game.bonus[k])}.` });
     }
     const told = more.map(m => words([`${m.title}.`, m.text]).join(' '));
     const big: Big[] = [];
@@ -308,12 +312,18 @@ function Tracker() {
     change(habit.id, h => setCount(h, on, n));
     if (!n && had > stepOf(habit.goal ?? 1)) say({ title: tr`${habit.name} is back at 0`, undo: () => change(habit.id, h => setCount(h, on, had)) });
   };
+  const slipOn = (h: Habit, on: string) => {
+    const flip = () => change(h.id, x => slip(x, on));
+    buzz('light');
+    flip();
+    if (!slipped(h, on)) say({ title: tr`${h.name}: slip noted`, text: tr('It costs no HP. The days without one count from there again.'), undo: flip });
+  };
   const log = (id: string, on: string) => setOpen({ sheet: 'workout', id, day: on });
   const add = (drafts: Draft[]) => {
     const id = Date.now().toString(36);
     setHabits(hs => [...hs, ...drafts.map((d, i) => create(d, `${id}${i}`, today))]);
   };
-  const start = (picked: Preset[]) => add(picked.map(local).map(p => ({ name: p.name, ...guess(p.name), days: p.days ?? EVERY_DAY, times: p.times, goal: p.goal, unit: p.unit, minutes: p.minutes, workout: p.workout })));
+  const start = (picked: Preset[]) => add(picked.map(local).map(p => ({ name: p.name, ...guess(p.name), days: p.days ?? EVERY_DAY, times: p.times, goal: p.goal, unit: p.unit, minutes: p.minutes, workout: p.workout, stop: p.stop })));
   const move = (id: string, by: number) =>
     setHabits(hs => {
       const i = hs.findIndex(h => h.id === id), j = i + by;
@@ -471,7 +481,7 @@ function Tracker() {
         </View>
         <View style={s.grow} key={fresh ? 'start' : tab} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'}>
           {fresh ? <Start onLang={chooseLang} hour={hour} onHour={chooseHour} onStart={start} onOwn={() => setOpen({ sheet: 'new' })} onLoad={() => setOpen({ sheet: 'settings', importing: true })} />
-            : tab === 'today' ? <Today game={game} habits={habits} today={today} day={day || today} timer={timer} onDay={setDay} onCount={count} onLog={log} onTimer={id => setOpen({ sheet: 'timer', id })} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
+            : tab === 'today' ? <Today game={game} habits={habits} today={today} day={day || today} timer={timer} onDay={setDay} onCount={count} onSlip={slipOn} onLog={log} onTimer={id => setOpen({ sheet: 'timer', id })} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
             : tab === 'habits' ? <Habits game={game} habits={habits} today={today} probe={days[probe] ?? null} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} onShare={NATIVE ? undefined : shareWeek} />
             : tab === 'hero' ? <Hero game={game} onSettings={() => setOpen({ sheet: 'settings' })} />
             : <Shop game={game} bought={bought} led={led} pet={pet} onBuy={buy} onLed={pickLed} onPet={setPet} />}
@@ -485,7 +495,7 @@ function Tracker() {
           habit={habit}
           game={game}
           today={today}
-          onDay={d => (habit.workout ? log(habit.id, d) : count(habit, d, habit.done.includes(d) ? 0 : (habit.goal ?? 1)))}
+          onDay={d => (stops(habit, d) ? slipOn(habit, d) : habit.workout ? log(habit.id, d) : count(habit, d, habit.done.includes(d) ? 0 : (habit.goal ?? 1)))}
           onLog={habit.workout && !isPaused(habit, today) ? () => log(habit.id, today) : undefined}
           onTimer={habit.minutes && !isPaused(habit, today) && !habit.done.includes(today) ? () => setOpen({ sheet: 'timer', id: habit.id }) : undefined}
           onEdit={() => setOpen({ sheet: 'edit', id: habit.id })}

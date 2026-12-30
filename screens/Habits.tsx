@@ -4,14 +4,18 @@ import { addDays, type Game, type Habit, history, isPaused, rate, type Tally, we
 import { dateText, DAY_NAMES, dayName, tr } from '../lang';
 import { guess } from '../presets';
 import { C, F, onPaint, STAT_INK } from '../theme';
-import { Button, Head, Row, Screen, spot, Stack, ts } from '../ui';
+import { Button, Head, plural, Row, Screen, spot, Stack, ts } from '../ui';
 
-export const schedule = (h: Pick<Habit, 'days' | 'times'>) =>
-  h.times ? (h.times === 1 ? tr('Once a week') : h.times === 2 ? tr('Twice a week') : tr`${h.times} times a week`)
+export const schedule = (h: Pick<Habit, 'days' | 'times'> & { stop?: unknown }) =>
+  h.stop ? tr('Counts by itself')
+  : h.times ? (h.times === 1 ? tr('Once a week') : h.times === 2 ? tr('Twice a week') : tr`${h.times} times a week`)
   : !h.days || h.days.length === 7 ? tr('Every day')
   : h.days.join() === '0,1,2,3,4' ? tr('Weekdays')
   : h.days.join() === '5,6' ? tr('Weekends')
   : h.days.map(d => dayName(d, 3)).join(' ');
+
+// How long it has been going well.
+export const running = (h: Habit, days: number) => (h.stop ? tr`${plural(days, 'day')} clean` : tr`${days}-day streak`);
 
 type Props = { game: Game; habits: Habit[]; today: string; probe: Tally | null; onOpen: (id: string) => void; onAdd: () => void; onShare?: () => void };
 
@@ -23,9 +27,9 @@ export function Habits({ game, habits, today, probe, onOpen, onAdd, onShare }: P
   const week = DAY_NAMES.map((_, i) => ({ name: dayName(i), short: dayName(i, 3), share: rate(fixed.filter(d => weekday(d.day) === i)) }));
   const known = week.filter((d): d is { name: string; short: string; share: number } => d.share !== null).sort((a, b) => b.share - a.share);
   const best = known[0], worst = known[known.length - 1];
-  const list = (paused: boolean) => habits.filter(h => isPaused(h, today) === paused)
-    .map((h, i) => <View key={h.id} ref={i || paused ? undefined : spot('line')}><Line habit={h} game={game} today={today} onOpen={() => onOpen(h.id)} /></View>);
-  const running = list(false), paused = list(true);
+  const list = (some: Habit[], first = false) =>
+    some.map((h, i) => <View key={h.id} ref={i || !first ? undefined : spot('line')}><Line habit={h} game={game} today={today} onOpen={() => onOpen(h.id)} /></View>);
+  const paused = habits.filter(h => isPaused(h, today));
   return (
     <Screen>
       <Text style={[ts.body, s.center]}>
@@ -66,12 +70,12 @@ export function Habits({ game, habits, today, probe, onOpen, onAdd, onShare }: P
       )}
 
       <Head title={tr('Habits')} />
-      {running}
+      {list(habits.filter(h => !isPaused(h, today)), true)}
       <Button kind="ghost" icon="add" label={tr('New habit')} onPress={onAdd} style={s.add} />
       {paused.length > 0 && (
         <>
           <Head title={tr('Paused')} />
-          {paused}
+          {list(paused)}
         </>
       )}
     </Screen>
@@ -81,14 +85,15 @@ export function Habits({ game, habits, today, probe, onOpen, onAdd, onShare }: P
 // A habit with how often it got done in the last 30 days.
 function Line({ habit: h, game, today, onOpen }: { habit: Habit; game: Game; today: string; onOpen: () => void }) {
   const month = rate(history([h], addDays(today, -30), 30)), { streak } = game.of[h.id];
+  const text = `${schedule(h)}${streak > 1 ? `, ${running(h, streak)}` : ''}`;
   return (
     <Row
       art={<LedIcon name={h.icon ?? guess(h.name).icon} color={STAT_INK[h.stat]} size={38} dim={isPaused(h, today) ? 0.35 : 1} unlit={false} />}
       title={h.name}
-      text={`${schedule(h)}${streak > 1 ? `, ${tr`${streak}-day streak`}` : ''}`}
+      text={text}
       right={<Text style={ts.number}>{month === null ? '' : `${month}%`}</Text>}
       onPress={onOpen}
-      label={`${h.name}. ${schedule(h)}. ${tr`${streak}-day streak`}. ${month === null ? '' : `${tr`${month}% in the last 30 days.`} `}${tr('Open')}`}
+      label={`${h.name}. ${text}. ${month === null ? '' : `${tr`${month}% in the last 30 days.`} `}${tr('Open')}`}
     />
   );
 }

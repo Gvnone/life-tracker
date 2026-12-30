@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native';
 import { LedIcon } from '../board';
 import {
-  addDays, countOn, type Draft, EVERY_DAY, exercises, type Game, type Habit, history, isDue, isMinutes, isPaused, liftText, rate, span, STAT_KEYS, STATS, type Stat, weekday,
+  addDays, countOn, type Draft, EVERY_DAY, exercises, type Game, type Habit, history, isDue, isMinutes, isPaused, liftText, rate, slipped, span, STAT_KEYS, STATS, type Stat, stops, weekday,
 } from '../habits';
 import { dateText, DAY_NAMES, dayName, tr } from '../lang';
 import { guess, minutesIn, PICKS, type Preset } from '../presets';
@@ -21,8 +21,10 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdi
   const turn = (by: number) => setMonth(addDays(first, by > 0 ? 31 : -1).slice(0, 7));
   const days = span(first, 31).filter(d => d.startsWith(month));
   const [shown, setShown] = useState(''), lifts = h.workout ? exercises(h).sort((a, b) => b.days.length - a.days.length) : [];
+  const slips = h.slips?.length ?? 0;
   const facts: [value: string, label: string][] = [
-    [String(streak), tr('day streak')], [String(best), tr('best streak')], [share === null ? '–' : `${share}%`, tr('last 30 days')], [String(h.done.length), h.done.length === 1 ? tr('time done') : tr('times done')],
+    [String(streak), h.stop ? (streak === 1 ? tr('day clean') : tr('days clean')) : tr('day streak')], [String(best), tr('best streak')], [share === null ? '–' : `${share}%`, tr('last 30 days')],
+    h.stop ? [String(slips), slips === 1 ? tr('slip') : tr('slips')] : [String(h.done.length), h.done.length === 1 ? tr('time done') : tr('times done')],
   ];
   return (
     <Sheet
@@ -80,25 +82,25 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdi
             {DAY_NAMES.map((n, i) => <Text key={n} style={[ts.small, s.cell, s.center]} aria-hidden>{dayName(i, 1)}</Text>)}
             {Array.from({ length: weekday(first) }, (_, i) => <View key={i} style={s.cell} />)}
             {days.map(d => {
-              const on = h.done.includes(d), some = !on && countOn(h, d) > 0, due = isDue(h, d) && d >= h.created, later = d > today;
+              const on = h.done.includes(d), some = !on && countOn(h, d) > 0, later = d > today, auto = stops(h, d), slip = auto && slipped(h, d), rest = isPaused(h, d), due = (auto ? !rest : isDue(h, d)) && d >= h.created;
               return (
                 <Pressable
                   key={d}
                   onPress={() => onDay(d)}
-                  disabled={later}
+                  disabled={later || (auto && rest)}
                   style={s.cell}
                   accessibilityRole="checkbox"
                   aria-checked={on ? true : some ? 'mixed' : false}
-                  accessibilityLabel={dateText(d)}
+                  accessibilityLabel={slip ? `${dateText(d)}, ${tr('Slipped')}` : dateText(d)}
                 >
-                  <View style={[s.lamp, due && !later && s.lampDue, some && s.lampSome, on && s.lampOn, d === today && !on && s.lampToday]}>
+                  <View style={[s.lamp, due && !later && s.lampDue, some && s.lampSome, on && s.lampOn, d === today && !on && s.lampToday, slip && s.lampSlip]}>
                     <Text style={[s.date, (later || !due) && { color: C.ink3 }, later && s.faint, on && { color: C.ledInk }]}>{Number(d.slice(8))}</Text>
                   </View>
                 </Pressable>
               );
             })}
           </View>
-          <Text style={[ts.small, s.center]}>{h.workout ? tr('Tap a day for its workout.') : tr('Tap a day to fix it.')}</Text>
+          <Text style={[ts.small, s.center]}>{h.stop ? tr('Tap a day you slipped.') : h.workout ? tr('Tap a day for its workout.') : tr('Tap a day to fix it.')}</Text>
           <Button kind="ghost" icon={paused ? 'play' : 'pause'} label={paused ? tr('Resume') : tr('Pause for a while')} onPress={onPause} style={s.pause} />
         </>
       )}
@@ -115,22 +117,22 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
   const [icon, setIcon] = useState(habit && (habit.icon ?? guess(habit.name).icon)), [stat, setStat] = useState<Stat | undefined>(habit?.stat);
   const [days, setDays] = useState(habit?.days ?? EVERY_DAY), [goal, setGoal] = useState(habit?.goal ? String(habit.goal) : ''), [unit, setUnit] = useState(habit?.unit ?? '');
   const [loose, setLoose] = useState(!!habit?.times), [times, setTimes] = useState(habit?.times ?? 3);
-  const [kind, setKind] = useState(habit?.workout ? 'workout' : habit?.minutes ? 'timer' : habit?.goal ? 'count' : 'once'), counted = kind === 'count', number = Math.floor(Number(goal.replace(/\D/g, '')));
-  const [mins, setMins] = useState(String(habit?.minutes ?? '')), timed = kind === 'timer', minutes = Number(mins.replace(/\D/g, ''));
+  const [kind, setKind] = useState(habit?.stop ? 'stop' : habit?.workout ? 'workout' : habit?.minutes ? 'timer' : habit?.goal ? 'count' : 'once'), counted = kind === 'count', number = Math.floor(Number(goal.replace(/\D/g, '')));
+  const [mins, setMins] = useState(String(habit?.minutes ?? '')), timed = kind === 'timer', quits = kind === 'stop', minutes = Number(mins.replace(/\D/g, ''));
   const mine = icon ?? hint.icon, trains = stat ?? hint.stat, ready = !!name.trim() && (!counted || (number > 1 && number <= 1_000_000)) && (!timed || isMinutes(minutes));
   const pick = (p: Preset) => {
     setName(p.name);
     setDays(p.days ?? EVERY_DAY);
     setLoose(!!p.times);
     setTimes(p.times ?? 3);
-    setKind(p.workout ? 'workout' : p.minutes ? 'timer' : p.goal ? 'count' : 'once');
+    setKind(p.stop ? 'stop' : p.workout ? 'workout' : p.minutes ? 'timer' : p.goal ? 'count' : 'once');
     setMins(String(p.minutes ?? ''));
     setGoal(p.goal ? String(p.goal) : '');
     setUnit(p.unit ?? '');
   };
   const save = (close: () => void) => {
     if (!ready) return;
-    onSave({ name: name.trim(), stat: trains, icon: mine, days: loose ? EVERY_DAY : days, times: loose ? times : undefined, goal: counted ? number : undefined, unit: (counted && unit.trim()) || undefined, minutes: timed ? minutes : undefined, workout: kind === 'workout' || undefined });
+    onSave({ name: name.trim(), stat: trains, icon: mine, days: loose || quits ? EVERY_DAY : days, times: loose && !quits ? times : undefined, goal: counted ? number : undefined, unit: (counted && unit.trim()) || undefined, minutes: timed ? minutes : undefined, workout: kind === 'workout' || undefined, stop: quits || undefined });
     close();
   };
   return (
@@ -157,19 +159,7 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
             </Field>
           )}
 
-          <Field label={tr('Which days?')} hint={loose ? tr('Any days you like. It only costs HP once too few days are left.') : undefined}>
-            <View style={s.chips} accessibilityRole="radiogroup">
-              <Chip label={tr('These days')} on={!loose} onPress={() => setLoose(false)} style={s.grow} />
-              <Chip label={tr('Times a week')} on={loose} onPress={() => setLoose(true)} style={s.grow} />
-            </View>
-            {loose ? (
-              <View style={s.times} accessibilityRole="radiogroup">
-                {[1, 2, 3, 4, 5, 6].map(n => <Chip key={n} label={String(n)} on={times === n} a11y={schedule({ times: n })} onPress={() => setTimes(n)} style={s.time} />)}
-              </View>
-            ) : <Days days={days} onChange={setDays} />}
-          </Field>
-
-          <Field label={tr('How is it done?')} hint={kind === 'workout' ? tr('You log sets, reps and weight. Finishing ticks it, and a new best hits the boss twice as hard.') : timed ? tr('You start a timer. When the time is up, the habit ticks itself.') : undefined}>
+          <Field label={tr('How is it done?')} hint={kind === 'workout' ? tr('You log sets, reps and weight. Finishing ticks it, and a new best hits the boss twice as hard.') : timed ? tr('You start a timer. When the time is up, the habit ticks itself.') : quits ? tr('For something you want to stop. Every day without it counts by itself at midnight, and you only tap when you slipped.') : undefined}>
             <View style={s.chips} accessibilityRole="radiogroup">
               <Chip label={tr('Once')} on={kind === 'once'} onPress={() => setKind('once')} style={s.wide} />
               <Chip label={tr('Counting up')} on={counted} onPress={() => setKind('count')} style={s.wide} />
@@ -183,6 +173,7 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
                 style={s.wide}
               />
               <Chip label={tr('Workout')} on={kind === 'workout'} onPress={() => setKind('workout')} style={s.wide} />
+              <Chip label={tr('Not doing it')} on={quits} onPress={() => setKind('stop')} style={s.wide} />
             </View>
             {timed && (
               <View style={[s.pair, s.middle]}>
@@ -197,6 +188,20 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
               </View>
             )}
           </Field>
+
+          {!quits && (
+            <Field label={tr('Which days?')} hint={loose ? tr('Any days you like. It only costs HP once too few days are left.') : undefined}>
+              <View style={s.chips} accessibilityRole="radiogroup">
+                <Chip label={tr('These days')} on={!loose} onPress={() => setLoose(false)} style={s.grow} />
+                <Chip label={tr('Times a week')} on={loose} onPress={() => setLoose(true)} style={s.grow} />
+              </View>
+              {loose ? (
+                <View style={s.times} accessibilityRole="radiogroup">
+                  {[1, 2, 3, 4, 5, 6].map(n => <Chip key={n} label={String(n)} on={times === n} a11y={schedule({ times: n })} onPress={() => setTimes(n)} style={s.time} />)}
+                </View>
+              ) : <Days days={days} onChange={setDays} />}
+            </Field>
+          )}
 
           <Field label={tr('What does it train?')} hint={tr`${tr(STATS[trains])} suits ${statHint(trains)}.`}>
             <View style={s.chips} accessibilityRole="radiogroup">
@@ -258,6 +263,7 @@ const makeStyles = () => StyleSheet.create({
   lampSome: { borderWidth: 2, borderColor: C.ledDeep },
   lampOn: { backgroundColor: C.led, boxShadow: `0 0 12px ${glow(0.35)}` },
   lampToday: { borderWidth: 2, borderColor: C.led },
+  lampSlip: { borderWidth: 2, borderColor: C.hp },
   date: { fontFamily: F.semi, fontSize: 15, color: C.ink },
   pause: { marginTop: 16 },
 

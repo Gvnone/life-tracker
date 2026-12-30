@@ -8,6 +8,7 @@ export const MN: Record<string, string> = {
   'knockout': 'нокаут',
   'week': 'долоо хоног',
   'time': 'удаа',
+  'day': 'өдөр',
   'once': '1 удаа',
   'tick': 'удаа',
   'workout': 'дасгал',
@@ -162,6 +163,8 @@ export const MN: Record<string, string> = {
   'Study for an hour': '1 цаг хичээл хийх',
   'Learn a language': 'Гадаад хэл сурах',
   'No phone in bed': 'Орондоо утас оролдохгүй',
+  'No sugar': 'Чихэр идэхгүй',
+  'No smoking': 'Тамхи татахгүй',
   'Tidy up': 'Гэрээ цэгцлэх',
 
   // Today
@@ -196,6 +199,13 @@ export const MN: Record<string, string> = {
   '{0}, due today': '{0}, өнөөдөр заавал',
   'Day off': 'Амралт',
   '{0}-day streak': '{0} өдөр дараалан',
+  '{0} clean': '{0} тэссэн',
+  'Clean': 'Тэссэн',
+  'Counts at midnight': 'Шөнө дунд тоологдоно',
+  'I slipped': 'Тэссэнгүй',
+  'Slipped': 'Тэсээгүй',
+  'Nothing to tick': 'Тэмдэглэх зүйлгүй',
+  'A day without a slip counts by itself at midnight.': 'Тэссэн өдөр шөнө дунд өөрөө тэмдэглэгдэнэ.',
   'Streak started': 'Дараалал эхэллээ',
   'Starts a streak': 'Шинэ дараалал эхлүүлнэ',
   'double damage': '2 дахин хүчтэй цохино',
@@ -232,6 +242,8 @@ export const MN: Record<string, string> = {
   '{0} XP to level {1}.': '{1}-р түвшин хүртэл {0} XP.',
   'Quest cleared: {0}.': 'Даалгавар биеллээ: {0}.',
   'For {0}.': 'Өдөр нь: {0}.',
+  '{0}: slip noted': '{0}: тэсээгүйг тэмдэглэлээ',
+  'It costs no HP. The days without one count from there again.': 'Үүнд HP хасагдахгүй. Дараагийн тэссэн өдрөөс дахин тоолно.',
   '{0} is back at 0': '«{0}» дахин 0 боллоо',
   'Deleted {0}': '«{0}» дадлыг устгалаа',
   'Its history and XP went too.': 'Түүх, XP нь ч хамт устсан.',
@@ -267,6 +279,11 @@ export const MN: Record<string, string> = {
   'last 30 days': 'сүүлийн 30 өдөр',
   'time done': 'удаа хийсэн',
   'times done': 'удаа хийсэн',
+  'day clean': 'өдөр тэссэн',
+  'days clean': 'өдөр тэссэн',
+  'slip': 'удаа тэсээгүй',
+  'slips': 'удаа тэсээгүй',
+  'Tap a day you slipped.': 'Тэсээгүй өдрөө дараарай.',
   'Edit {0}': '{0}: засах',
   'Paused. Your streak waits until you resume it.': 'Түр зогссон. Үргэлжлүүлтэл дараалал тань хүлээнэ.',
   '{0}. Trains {1}.': '{0}. Хөгжүүлэх чадвар: {1}.',
@@ -300,6 +317,9 @@ export const MN: Record<string, string> = {
   'You log sets, reps and weight. Finishing ticks it, and a new best hits the boss twice as hard.':
     'Сет, давталт, жингээ бичнэ. Дуусгахад дадал тэмдэглэгдэнэ, шинэ рекорд боссыг хоёр дахин хүчтэй цохино.',
   'You start a timer. When the time is up, the habit ticks itself.': 'Та таймер асаана. Цаг дуусахад дадал өөрөө тэмдэглэгдэнэ.',
+  'For something you want to stop. Every day without it counts by itself at midnight, and you only tap when you slipped.':
+    'Болихыг хүссэн зүйлдээ сонгоорой. Тэссэн өдөр бүр шөнө дунд өөрөө тэмдэглэгдэнэ, та зөвхөн тэсээгүй үедээ дарна.',
+  'Not doing it': 'Хийхгүй байх',
   'Once': 'Нэг удаа',
   'Counting up': 'Тоолох',
   'Timer': 'Таймер',
@@ -391,6 +411,7 @@ export const MN: Record<string, string> = {
   'Every day of the week is at {0}%.': 'Долоо хоногийн бүх өдөр {0}% байна.',
   '{0}s go best ({1}%), {2}s are the hardest ({3}%).': 'Хамгийн сайн өдөр: {0} ({1}%). Хамгийн хэцүү өдөр: {2} ({3}%).',
   'Paused': 'Түр зогссон',
+  'Counts by itself': 'Өөрөө тоологдоно',
   '{0}% in the last 30 days.': 'Сүүлийн 30 өдөрт {0}%.',
 
   // Hero
@@ -502,6 +523,8 @@ export const MN: Record<string, string> = {
   'Finish everything that is due to clear the day’s quest: {0} XP, {1} gold and {2} HP.': 'Тухайн өдөр хийх ёстой бүхнээ дуусгавал өдрийн даалгавар биелнэ: {0} XP, {1} алт, {2} HP.',
   'At midnight each habit left undone costs {0} HP. At 0 HP you are knocked out: you lose {1} XP and your HP fills up again.':
     'Шөнө дунд хийлгүй үлдсэн дадал бүр {0} HP хасна. HP 0 болбол нокаутад орно: {1} XP алдаж, HP дахин дүүрнэ.',
+  'A habit to stop counts by itself at midnight. A slip costs no HP, but its count starts again.':
+    'Болих гэж буй дадал шөнө дунд өөрөө тэмдэглэгдэнэ. Тэсээгүй бол HP хасагдахгүй ч тоо нь дахин эхэлнэ.',
   'Every Monday brings a new boss. Habits that train the stat it is weak to hit twice as hard.': 'Даваа гараг бүр шинэ босс ирнэ. Боссын сул талыг хөгжүүлдэг дадал хоёр дахин хүчтэй цохино.',
   'Every habit trains a stat, and each stat level is a bonus from the next day on.': 'Дадал бүр нэг чадварыг хөгжүүлнэ. Чадварын түвшин ахих бүрд маргаашаас нь давуу тал нэмэгдэнэ.',
   'Clear every quest from Monday to Sunday for {0} XP and {1} gold more.': 'Даваагаас Ням хүртэл бүх даалгавраа биелүүлбэл нэмээд {0} XP, {1} алт авна.',
@@ -524,8 +547,8 @@ export const MN: Record<string, string> = {
   'Forgot to tick?': 'Тэмдэглэхээ мартсан уу?',
   'Tap the day here and fill it in. It counts as if you had done it that day.': 'Эндээс өдрөө сонгоод нөхөж тэмдэглээрэй. Тэр өдөртөө хийснээр тооцогдоно.',
   'Add more habits': 'Дадал нэмээрэй',
-  'Pick a prepared one or write your own: on fixed days or a few times a week, done once, counting up, with a timer, or as a workout.':
-    'Бэлнээс сонгох, эсвэл өөрөө бичиж болно: тогтмол өдрүүдэд, эсвэл 7 хоногт хэдэн удаа; нэг удаа хийх, тоолох, таймертай, эсвэл дасгал.',
+  'Pick a prepared one or write your own: on fixed days or a few times a week, done once, counting up, with a timer, or as a workout. One you want to stop counts by itself: you only tap when you slipped.':
+    'Бэлнээс сонгох, эсвэл өөрөө бичиж болно: тогтмол өдрүүдэд, эсвэл 7 хоногт хэдэн удаа; нэг удаа хийх, тоолох, таймертай, эсвэл дасгал. Болих гэж буй зүйл өөрөө тоологдоно: тэсээгүй үедээ л дарна.',
   'Your year in lights': 'Гэрлээр зурсан жил',
   'A light for every day; touch one to look back. Below it you see how your last 30 days went and which weekday is the hardest.':
     'Өдөр бүр нэг гэрэл; хүрээд эргэн хараарай. Доор нь сүүлийн 30 өдөр ямар байсныг, аль гараг хамгийн хэцүү байдгийг харна.',

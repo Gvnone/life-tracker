@@ -2,23 +2,25 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { LedIcon } from '../board';
 import {
-  addDays, countOn, daysBetween, earliest, type Game, type Habit, history, isDue, isPaused, STATS, stepOf, type Tally, ticksInWeek, timeLeft, type Timer, timesOn,
+  addDays, countOn, daysBetween, earliest, type Game, type Habit, history, isDue, isPaused, slipped, STATS, stepOf, stops, type Tally, ticksInWeek, timeLeft, type Timer, timesOn,
 } from '../habits';
 import { dateText, tr } from '../lang';
 import { guess } from '../presets';
 import { C, F, onPaint, STAT_INK } from '../theme';
-import { Float, Icon, Lamp, plural, Press, RoundButton, Row, Screen, spot, Stack, ts, useNow } from '../ui';
+import { Chip, Float, Icon, Lamp, plural, Press, RoundButton, Row, Screen, spot, Stack, ts, useNow } from '../ui';
+import { running } from './Habits';
 
 type Props = {
-  game: Game; habits: Habit[]; today: string; day: string; timer: Timer | null; onDay: (day: string) => void; onCount: (h: Habit, day: string, n: number) => void;
+  game: Game; habits: Habit[]; today: string; day: string; timer: Timer | null; onDay: (day: string) => void; onCount: (h: Habit, day: string, n: number) => void; onSlip: (h: Habit, day: string) => void;
   onLog: (id: string, day: string) => void; onTimer: (id: string) => void; onOpen: (id: string) => void; onAdd: () => void;
 };
 
 // What to do today, or on the past day picked in the strip.
-export function Today({ game, habits, today, day, timer, onDay, onCount, onLog, onTimer, onOpen, onAdd }: Props) {
+export function Today({ game, habits, today, day, timer, onDay, onCount, onSlip, onLog, onTimer, onOpen, onAdd }: Props) {
   const active = habits.filter(h => h.done.includes(day) || (h.created <= day && !isPaused(h, day))), due = active.filter(h => isDue(h, day));
-  const off = active.filter(h => !isDue(h, day) && !timesOn(h, day)); // a habit for any day stays put when a tick makes it count
-  const row = (h: Habit) => (
+  // At the end: days off, and habits to stop. A habit for any day stays put when a tick makes it count.
+  const off = active.filter(h => stops(h, day) || (!isDue(h, day) && !timesOn(h, day)));
+  const row = (h: Habit) => stops(h, day) ? <Quit habit={h} day={day} today={today} game={game} onSlip={() => onSlip(h, day)} onOpen={() => onOpen(h.id)} /> : (
     <Line
       habit={h}
       day={day}
@@ -35,7 +37,7 @@ export function Today({ game, habits, today, day, timer, onDay, onCount, onLog, 
     <Screen>
       <Plates game={game} />
       <Strip habits={habits} today={today} day={day} onDay={onDay} />
-      <Quest game={game} due={due} today={today} day={day} onDay={onDay} />
+      <Quest game={game} due={due} quits={active.some(h => stops(h, day))} today={today} day={day} onDay={onDay} />
       {[...active.filter(h => !off.includes(h)), ...off].map((h, i) => <View key={h.id + day} ref={i ? undefined : spot('habit')}>{row(h)}</View>)}
       <View ref={spot('add')}>
         <Press onPress={onAdd} style={s.add} scale={0.98} accessibilityRole="button" accessibilityLabel={tr('New habit')}>
@@ -114,7 +116,7 @@ function Strip({ habits, today, day, onDay }: { habits: Habit[]; today: string; 
   );
 }
 
-function Quest({ game, due, today, day, onDay }: { game: Game; due: Habit[]; today: string; day: string; onDay: (day: string) => void }) {
+function Quest({ game, due, quits, today, day, onDay }: { game: Game; due: Habit[]; quits: boolean; today: string; day: string; onDay: (day: string) => void }) {
   const now = useNow();
   if (day !== today) {
     return (
@@ -135,15 +137,31 @@ function Quest({ game, due, today, day, onDay }: { game: Game; due: Habit[]; tod
   return (
     <View ref={spot('quest')} style={s.quest}>
       <View style={s.questTop}>
-        <Text style={[ts.title, s.grow]} accessibilityRole="header">{game.restToday ? tr('Rest day') : game.left ? tr`${game.left} to go` : tr('Quest cleared')}</Text>
+        <Text style={[ts.title, s.grow]} accessibilityRole="header">{game.restToday ? (quits ? tr('Nothing to tick') : tr('Rest day')) : game.left ? tr`${game.left} to go` : tr('Quest cleared')}</Text>
         {game.left > 0 && <Text style={ts.small}>{tr`${time} left`}</Text>}
       </View>
-      {game.restToday ? <Text style={ts.body}>{tr('Nothing is due. Anything you tick anyway still earns XP.')}</Text>
+      {game.restToday ? <Text style={ts.body}>{quits ? tr('A day without a slip counts by itself at midnight.') : tr('Nothing is due. Anything you tick anyway still earns XP.')}</Text>
         : !game.left ? <Text style={ts.body}>{tr`Worth ${prize}. The next one starts in ${time}.`}</Text>
         : evening && game.danger ? <Text style={[ts.body, { color: C.hp }]}>{tr`What you leave undone costs ${game.danger} HP at midnight.`}</Text>
         : evening && game.tokens ? <Text style={ts.body}>{tr('Your rest token covers what you leave undone tonight.')}</Text>
         : <Text style={ts.body}>{due.length === 1 ? tr`Do it for ${prize}.` : tr`Finish them all for ${prize}.`}</Text>}
     </View>
+  );
+}
+
+// A habit to stop has no lamp: a tap there would look like a good thing.
+function Quit({ habit: h, day, today, game, onSlip, onOpen }: { habit: Habit; day: string; today: string; game: Game; onSlip: () => void; onOpen: () => void }) {
+  const slip = slipped(h, day), { streak } = game.of[h.id];
+  const text = slip ? tr('Slipped') : day !== today ? tr('Clean') : streak ? running(h, streak) : tr('Counts at midnight');
+  return (
+    <Row
+      art={<LedIcon name={h.icon ?? guess(h.name).icon} color={STAT_INK[h.stat]} size={38} dim={slip ? 0.35 : 1} unlit={false} />}
+      title={h.name}
+      text={text}
+      onPress={onOpen}
+      label={`${h.name}. ${text}. ${tr('Open')}`}
+      right={<Chip label={tr('I slipped')} on={slip} role="checkbox" tone={C.hp} a11y={`${h.name}: ${tr('I slipped')}`} onPress={onSlip} />}
+    />
   );
 }
 

@@ -2,7 +2,7 @@
 import { at, BIG, BOSS_ART, HERO_ART, ICONS, ITEM_ART, PET_ART, TINY, widthOf } from './art.ts';
 import {
   addDays, BADGES, BOSSES, CLASSES, countOn, create, edit, EVERY_DAY, history, isDue, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PETS, play, rankOf, rate, recap, reminders,
-  exercises, liftText, resume, setCount, setDays, setLifts, span, statLevel, STAT_KEYS, stepOf, ticksFor, timeLeft, timeUp, todayKey, toggle, weekOf, type Buy, type Habit,
+  exercises, liftText, resume, setCount, setDays, setLifts, settle, slip, span, statLevel, STAT_KEYS, stepOf, ticksFor, timeLeft, timeUp, todayKey, toggle, weekOf, type Buy, type Habit,
 } from './habits.ts';
 import { minutesIn, PRESETS } from './presets.ts';
 
@@ -164,6 +164,32 @@ const again = resume(resting, '2026-12-30');
 eq([isDue(again, '2026-12-29'), isDue(again, '2026-12-30'), one(toggle(again, '2026-12-30'), '2026-12-30').streak], [false, true, 5]);
 eq(resume(pause(streak, '2026-12-18'), '2026-12-18').paused, []); // paused and resumed the same day
 
+// A habit to stop: every day without a slip counts once it is over, so it never asks for anything today or later.
+const quit = create({ name: 'No sugar', stat: 'VIT', days: EVERY_DAY, stop: true }, 'q', mon), at17 = settle(quit, '2026-12-17');
+eq([quit.stop, settle(quit, mon).done, at17.done, settle(h, '2026-12-30') === h], [mon, [], span(mon, 3), true]);
+eq([play([settle(quit, mon)], mon), play([at17], '2026-12-17')].map(g => [g.restToday, g.left, g.danger, g.quests, g.of.q.streak, g.boss.max, g.boss.hp]), [[true, 0, 0, 0, 0, 50, 50], [true, 0, 0, 3, 3, 50, 20]]);
+eq([reminders([at17], new Date(2026, 11, 17, 10), 20), reminders([at17, habit([], mon)], new Date(2026, 11, 17, 10), 20, 1).map(r => r.body)], [[], ['x. Each one left undone costs 10 HP.']]);
+// Its XP is that of a habit ticked on the same days, whether the app was open every night or not.
+eq(play([at17], '2026-12-17').xp, play([{ ...habit(span(mon, 3), mon, 'VIT') }], '2026-12-17').xp);
+eq(settle(span(mon, 9).reduce(settle, quit), '2026-12-23'), settle(quit, '2026-12-23'));
+// A slip starts the count again and takes that day's tick, but costs no HP, no rest token and not the quest of the others.
+const fell = (today: string, ...days: string[]) => settle(days.reduce(slip, quit), today), wed16 = '2026-12-16';
+eq([fell('2026-12-19', wed16).done, one(fell(wed16, wed16), wed16).streak, one(fell('2026-12-19', wed16), '2026-12-19')], [[mon, '2026-12-15', '2026-12-17', '2026-12-18'], 0, { streak: 2, best: 2, worth: 12, blow: 10 }]);
+eq(fell('2026-12-19', wed16, wed16), { ...settle(quit, '2026-12-19'), slips: [] }); // taken back
+const both = play([fell('2026-12-18', wed16), habit(span(mon, 4), mon)], '2026-12-18', [{ item: 'token', day: mon }]);
+eq([both.hp, both.damage, both.tokens, both.quests, both.of.q.streak], [100, 0, 1, 4, 1]);
+eq([history([fell('2026-12-18', wed16)], mon, 5), rate(history([fell('2026-12-18', wed16)], mon, 4))], [[1, 1, 0, 1, 0].map((done, i) => ({ day: addDays(mon, i), due: i < 4 ? 1 : 0, done })), 75]);
+// Days in a break don't count, and the streak goes on after it.
+const back = settle(resume(pause(quit, wed16), '2026-12-19'), '2026-12-21');
+eq([back.done, one(back, '2026-12-21').streak], [[mon, '2026-12-15', '2026-12-19', '2026-12-20'], 4]);
+// Turning a plain habit into one to stop, and back, changes nothing about the days that are over.
+const plain = habit([mon, '2026-12-16'], mon), draftOf = (stop?: boolean) => ({ name: 'x', stat: 'STR' as const, days: EVERY_DAY, stop });
+const turned = edit(plain, draftOf(true), wed16), undone = edit(slip(turned, '2026-12-18'), draftOf(), '2026-12-20');
+eq([turned.stop, settle(turned, wed16).done, settle(turned, '2026-12-18').done], [wed16, plain.done, [...plain.done, '2026-12-17']]); // today's tick stays
+eq(play([settle(turned, wed16)], wed16).xp, play([plain], wed16).xp);
+eq([undone.stop, undone.done, isDue(undone, '2026-12-20'), play([undone], '2026-12-20').damage], [undefined, [mon, '2026-12-16', '2026-12-17', '2026-12-19'], true, 10]); // only the 15th was missed
+eq([toggle(undone, '2026-12-18').slips, settle(edit(toggle(undone, '2026-12-18'), draftOf(true), '2026-12-20'), '2026-12-20').done], [[], [mon, ...span('2026-12-16', 4)]]);
+
 // Gold: 10 a cleared daily quest and a fifth of the boss's HP when it falls, minus what you bought.
 eq([none.gold, three.gold, five.gold], [0, 30, 50 + 10]);
 eq(play(beaten, '2026-12-18', [{ item: 'potion', day: '2026-12-18' }]).gold, 60 - 30);
@@ -218,7 +244,7 @@ eq([recap(trip, early, '2026-12-16', '2026-12-19')].map(r => [r?.damage, r?.toke
 eq([recap(trip, [], '2026-12-16', '2026-12-17'), recap(trip, [], '2026-12-17', '2026-12-17'), recap(trip, [], '2026-12-21', '2026-12-17'), recap([], [], '2026-12-01', '2026-12-17')], [null, null, null, null]);
 
 // Save files: a round trip keeps everything, older saves get the missing fields, anything else is refused.
-const saved = [mwf, fewer, any([mon]), setDays(eased, MWF, '2026-12-18'), lifter, again, { ...full, icon: 'drop' }, { ...half, id: 'half' }];
+const saved = [mwf, fewer, any([mon]), setDays(eased, MWF, '2026-12-18'), lifter, again, { ...full, icon: 'drop' }, { ...half, id: 'half' }, fell('2026-12-19', wed16)];
 eq(parseSave(JSON.stringify({ app: 'life-tracker', habits: saved }), '2026-12-20')?.map(x => Object.entries(x).sort()), saved.map(x => Object.entries(x).sort()));
 eq(parseSave('[{"id":"k1","name":" Gym ","done":["2026-12-17","2026-12-16","2026-12-17"]}]', '2026-12-20'), [
   { id: 'k1', name: 'Gym', stat: 'STR', created: '2026-12-16', done: ['2026-12-16', '2026-12-17'] },
@@ -227,7 +253,7 @@ eq(parseSave('[{"id":"k2","name":"Read","done":[],"stat":"toString"}]', '2026-12
 const junk = [
   '', 'hello', '{}', 'null', '[1]', '[null]', '[{"id":"a","name":"x","done":[]},{"id":"a","name":"y","done":[]}]',
   ...['"done":["2026-13-01"]', '"name":" "', '"days":[7]', '"days":[]', '"times":0', '"times":7', '"was":[{"to":"2026-12-01","times":"3"}]', '"workout":1', '"log":[]', '"log":{"2026-12-01":[]}',
-    '"log":{"2026-12-01":[{"name":"x","sets":[]}]}', '"log":{"2026-12-01":[{"name":"x","sets":[{"kg":-1,"reps":5}]}]}', '"log":{"2026-12-01":[{"name":"x","sets":[{"kg":1,"reps":0}]}]}', '"goal":1', '"goal":"8"', '"counts":{"x":1}', '"counts":{"2026-12-01":-1}', '"was":[{}]', '"paused":[{"from":"now"}]']
+    '"log":{"2026-12-01":[{"name":"x","sets":[]}]}', '"log":{"2026-12-01":[{"name":"x","sets":[{"kg":-1,"reps":5}]}]}', '"log":{"2026-12-01":[{"name":"x","sets":[{"kg":1,"reps":0}]}]}', '"goal":1', '"goal":"8"', '"stop":true', '"slips":["x"]', '"slips":{}', '"counts":{"x":1}', '"counts":{"2026-12-01":-1}', '"was":[{}]', '"paused":[{"from":"now"}]']
     .map(bad => `[{"id":"a","name":"x","done":[],${bad}}]`),
 ];
 eq(junk.map(t => parseSave(t, '2026-12-20')), junk.map(() => null));

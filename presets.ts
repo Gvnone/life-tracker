@@ -21,6 +21,7 @@ const GUESSES: [words: RegExp, mongolian: string, icon: IconArt, stat: Stat][] =
   [/\b(clean|tidy|dishes|laundry|room|home\b|plants?)/i, 'цэвэрл|цэгцл|угаа|өрөө|гэр|ургамал|цэцэг', 'home', 'WIS'],
   [/\b(gym|lift|weights?|push.?ups?|pull.?ups?|squats?|work ?outs?|training|strength|planks?|muscle)/i, 'дасгал|фитнес|жин|суниа|суулт|турник|булчин', 'dumbbell', 'STR'],
   [/\b(runs?\b|running|walk|steps?\b|jog|hik|stairs)/i, 'гүй|алх|явган|шатаар', 'shoe', 'AGI'],
+  [/\b(smok|cigar|vap(e|ing)|nicotine|alcohol|beer\b|wine\b)/i, 'тамхи|архи|пиво|дарс', 'heart', 'VIT'],
   [/\b(water|drink|hydrat|glass)/i, 'ус( |$)|шингэн', 'drop', 'VIT'],
   [/\b(sleep|bed|nap\b|night)/i, 'унт|нойр|шөнө', 'moon', 'VIT'],
   [/\b(wake|morning|early|sun\b|sunlight)/i, 'бос|эрт|өглөө|нар', 'sun', 'VIT'],
@@ -56,7 +57,7 @@ export const PICKS: IconArt[] = [
 // Exercises to pick from until you have your own.
 export const LIFTS = ['Squat', 'Bench press', 'Deadlift', 'Overhead press', 'Barbell row', 'Pull-up', 'Push-up', 'Leg press'];
 
-export type Preset = { name: string; days?: number[]; times?: number; goal?: number; unit?: string; minutes?: number; workout?: boolean };
+export type Preset = { name: string; days?: number[]; times?: number; goal?: number; unit?: string; minutes?: number; workout?: boolean; stop?: boolean };
 export const PRESETS: Preset[] = [
   { name: 'Drink water', goal: 8, unit: 'glasses' },
   { name: 'Work out', times: 3, workout: true },
@@ -66,7 +67,9 @@ export const PRESETS: Preset[] = [
   { name: 'Meditate 10 minutes', minutes: 10 },
   { name: 'Study for an hour', days: [0, 1, 2, 3, 4], minutes: 60 },
   { name: 'Learn a language' },
-  { name: 'No phone in bed' },
+  { name: 'No phone in bed', stop: true },
+  { name: 'No sugar', stop: true },
+  { name: 'No smoking', stop: true },
   { name: 'Tidy up' },
 ];
 // A prepared habit in the language of the app.

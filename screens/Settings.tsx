@@ -32,6 +32,7 @@ const rules = () => [
   tr('Tick a habit to earn XP and hit the boss. A longer streak earns more XP.'),
   tr`Finish everything that is due to clear the day’s quest: ${QUEST_XP} XP, ${QUEST_GOLD} gold and ${HEAL_HP} HP.`,
   tr`At midnight each habit left undone costs ${MISS_HP} HP. At 0 HP you are knocked out: you lose ${KO_XP} XP and your HP fills up again.`,
+  tr('A habit to stop counts by itself at midnight. A slip costs no HP, but its count starts again.'),
   tr('Every Monday brings a new boss. Habits that train the stat it is weak to hit twice as hard.'),
   tr('Every habit trains a stat, and each stat level is a bonus from the next day on.'),
   tr`Clear every quest from Monday to Sunday for ${PERFECT.xp} XP and ${PERFECT.gold} gold more.`,

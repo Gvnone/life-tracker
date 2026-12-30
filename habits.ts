@@ -23,6 +23,9 @@ export type Habit = {
   was?: ({ to: string } & Plan)[];
   // Breaks: not due from `from` until (not on) `to`, or until you resume it.
   paused?: { from: string; to?: string }[];
+  // A habit to stop ("No smoking") counts by itself: from this day on, every day without a slip is done once it is over.
+  stop?: string;
+  slips?: string[];
   // A counted habit ("8 glasses") is done on the days its count reached the goal.
   goal?: number;
   unit?: string;
@@ -52,9 +55,14 @@ export const timesOn = (h: Habit, day: string) => planOn(h, day).times;
 export const ticksInWeek = (h: Habit, day: string) => h.done.filter(d => mondayOf(d) === mondayOf(day)).length;
 const fits = (days: number[] | undefined, day: string) => !days || days.includes(weekday(day));
 export const isPaused = (h: Habit, day: string) => !!h.paused?.some(b => b.from <= day && (!b.to || day < b.to));
+// Whether this is a day on which a habit to stop counts by itself.
+export const stops = (h: Habit, day: string) => !!h.stop && h.stop <= day;
+export const slipped = (h: Habit, day: string) => !!h.slips?.includes(day);
 export function isDue(h: Habit, day: string, done: ReadonlySet<string> = new Set(h.done)) {
   const { days, times } = planOn(h, day);
-  if (isPaused(h, day)) return false;
+  // A slip breaks the streak but asks for nothing: if it cost HP, keeping quiet about it would pay off.
+  if (isPaused(h, day) || slipped(h, day)) return false;
+  if (stops(h, day)) return done.has(day);
   if (!times) return fits(days, day);
   // A few times a week: a tick counts until the week has enough of them. A day without one only counts once every day
   // left is needed. It only looks back, so what you do later never re-scores a day that is over.
@@ -74,6 +82,7 @@ export function setCount(h: Habit, day: string, n: number): Habit {
     ...h,
     done: n >= goal ? [...done, day].sort() : done,
     ...((h.counts || goal > 1) && { counts: n > 0 && goal > 1 ? { ...rest, [day]: n } : rest }),
+    ...(n >= goal && slipped(h, day) && { slips: h.slips!.filter(d => d !== day) }),
   };
 }
 export const toggle = (h: Habit, day: string) => setCount(h, day, h.done.includes(day) ? 0 : (h.goal ?? 1));
@@ -83,6 +92,15 @@ export function stepOf(goal: number) {
   const fifth = goal / 5, unit = 10 ** Math.floor(Math.log10(fifth));
   return unit * [1, 2, 5, 10].find(n => n * unit >= fifth)!;
 }
+
+// Ticks the days of a habit to stop that are over by `today`. Every screen gets its habits through this.
+export function settle(h: Habit, today: string): Habit {
+  if (!h.stop) return h;
+  const over = span(h.stop, Math.max(0, daysBetween(h.stop, today))).filter(d => !isPaused(h, d));
+  return { ...h, done: [...h.done.filter(d => !stops(h, d) || d >= today), ...over].filter(d => !slipped(h, d)).sort() };
+}
+// Notes a slip, or takes it back.
+export const slip = (h: Habit, day: string): Habit => ({ ...h, slips: slipped(h, day) ? h.slips!.filter(d => d !== day) : [...(h.slips ?? []), day].sort() });
 
 // The timer of a timed habit, for the day it was started. It has `left` milliseconds to go, counted from `since`; without `since` it is paused.
 // Only the clock on the wall counts, so it goes on while the phone is locked or the app is closed.
@@ -126,12 +144,13 @@ export function setDays(h: Habit, days: number[], today: string, times?: number)
   return { ...rest, days, ...(times && { times }), was: was.some(w => w.to === today) ? was : [...was, before] };
 }
 // With `times`, `days` is every day.
-export type Draft = Pick<Habit, 'name' | 'stat' | 'icon' | 'goal' | 'unit' | 'times' | 'minutes' | 'workout'> & { days: number[] };
-export const create = ({ days, ...d }: Draft, id: string, today: string): Habit => ({ id, ...d, created: today, done: [], ...(days.length < 7 && { days }) });
+export type Draft = Pick<Habit, 'name' | 'stat' | 'icon' | 'goal' | 'unit' | 'times' | 'minutes' | 'workout'> & { days: number[]; stop?: boolean };
+export const create = ({ days, stop, ...d }: Draft, id: string, today: string): Habit =>
+  ({ id, ...d, created: today, done: [], ...(days.length < 7 && { days }), ...(stop && { stop: today }) });
 // Changes a habit. A day that is done stays done; a new goal only asks more, or less, of a today that isn't.
-export function edit(h: Habit, { days, times, ...d }: Draft, today: string): Habit {
-  const next = setDays({ ...h, goal: undefined, unit: undefined, minutes: undefined, workout: undefined, ...d }, days, today, times);
-  return setCount(next, today, h.done.includes(today) ? (next.goal ?? 1) : next.goal ? countOn(h, today) : 0);
+export function edit(old: Habit, { days, times, stop, ...d }: Draft, today: string): Habit {
+  const h = settle(old, today), next = setDays({ ...h, goal: undefined, unit: undefined, minutes: undefined, workout: undefined, ...d, stop: stop ? (h.stop ?? today) : undefined }, days, today, times);
+  return stop ? next : setCount(next, today, h.done.includes(today) ? (next.goal ?? 1) : next.goal ? countOn(h, today) : 0);
 }
 // A paused habit keeps its history, XP and streak, and asks for nothing until you resume it.
 export const pause = (h: Habit, today: string): Habit => ({ ...h, paused: [...(h.paused ?? []), { from: today }] });
@@ -321,8 +340,8 @@ export function play(habits: Habit[], today: string, bought: Buy[] = []) {
       }
     }
     if (due.length) safe = Math.max(safe, (calm = hurt ? 0 : calm + 1));
-    // A streak only breaks on a due day left undone: days off, breaks and days a rest token covered don't count.
-    for (const l of lines) if (!l.done.has(day) && isDue(l.h, day, l.done) && !rested.has(day)) l.run = 0;
+    // A streak only breaks on a slip or a due day left undone: days off, breaks and days a rest token covered don't count.
+    for (const l of lines) if (!l.done.has(day) && (slipped(l.h, day) || (isDue(l.h, day, l.done) && !rested.has(day)))) l.run = 0;
     if (day === addDays(today, -1) && due.length) yesterday = { missed, hurt, ko, rested: rested.has(day) };
   }
 
@@ -340,16 +359,16 @@ export function play(habits: Habit[], today: string, bought: Buy[] = []) {
     hp, max, knockouts, fined, danger, damage, yesterday, scroll, tokens, used, rested,
     // shortcut: gold goes below 0 if you untick days whose gold was already spent; refuse such an untick if it ever matters.
     gold: earned - spent, earned, spent,
-    of: Object.fromEntries(lines.map(l => [l.h.id, { streak: l.run, best: l.best, worth: l.worth, blow: l.blow }])),
+    of: Object.fromEntries(lines.map(l => [l.h.id, { streak: stops(l.h, today) && slipped(l.h, today) ? 0 : l.run, best: l.best, worth: l.worth, blow: l.blow }])),
   };
 }
 export type Game = ReturnType<typeof play>;
 
-// Each day's due habits and how many were done, for the week meter, the year and the weekdays.
+// Each day's due habits and how many were done, for the week meter, the year and the weekdays. A slip is one that wasn't.
 export function history(habits: Habit[], from: string, count: number) {
   const lines = habits.map(h => ({ h, done: new Set(h.done) }));
   return span(from, count).map(day => {
-    const due = lines.filter(l => counts(l.h, l.done, day));
+    const due = lines.filter(l => counts(l.h, l.done, day) || slipped(l.h, day));
     return { day, due: due.length, done: due.filter(l => l.done.has(day)).length };
   });
 }
@@ -438,7 +457,7 @@ export function parseSave(text: string, today: string): Habit[] | null {
   const habits: Habit[] = [];
   for (const item of list) {
     if (!isObject(item)) return null;
-    const { id, name, stat, icon, created, done, days, times, was, paused, goal, unit, counts, minutes, workout, log } = item;
+    const { id, name, stat, icon, created, done, days, times, was, paused, goal, unit, counts, minutes, workout, log, stop, slips } = item;
     if (typeof id !== 'string' || !id || typeof name !== 'string' || !name.trim() || !Array.isArray(done) || !done.every(isDay)) return null;
     const isPlan = (p: Record<string, unknown>) => (p.days === undefined || isWeek(p.days)) && (p.times === undefined || isTimes(p.times));
     if (!isPlan(item)) return null;
@@ -448,6 +467,8 @@ export function parseSave(text: string, today: string): Habit[] | null {
     if (counts !== undefined && !(isObject(counts) && Object.entries(counts).every(([d, n]) => isDay(d) && Number.isFinite(n) && (n as number) >= 0))) return null;
     if (minutes !== undefined && !isMinutes(minutes)) return null;
     if (workout !== undefined && typeof workout !== 'boolean') return null;
+    if (stop !== undefined && !isDay(stop)) return null;
+    if (slips !== undefined && !(Array.isArray(slips) && slips.every(isDay))) return null;
     if (log !== undefined && !(isObject(log) && Object.entries(log).every(([d, l]) => isDay(d) && Array.isArray(l) && l.length > 0 && l.every(isExercise)))) return null;
     const ticks: string[] = [...new Set(done)].sort();
     habits.push({
@@ -469,6 +490,8 @@ export function parseSave(text: string, today: string): Habit[] | null {
       ...(minutes !== undefined && { minutes: minutes as number }),
       ...(workout !== undefined && { workout: workout as boolean }),
       ...(log !== undefined && { log: log as Record<string, Exercise[]> }),
+      ...(stop !== undefined && { stop }),
+      ...(slips !== undefined && { slips: [...new Set(slips as string[])].sort() }),
     });
   }
   return new Set(habits.map(h => h.id)).size === habits.length ? habits : null;
