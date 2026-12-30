@@ -5,7 +5,8 @@ import { C } from '../theme';
 import { Button, Field, list, plural, Sheet, Stack, ts } from '../ui';
 
 // What happened while the app was closed: last week, or everything since your last visit.
-export function Report({ r, game, habits, onBackup, onShare, onClose }: { r: Recap; game: Game; habits: Habit[]; onBackup?: () => void; onShare?: () => void; onClose: () => void }) {
+type Props = { r: Recap; game: Game; habits: Habit[]; onBreak?: () => void; onBackup?: () => void; onShare?: () => void; onClose: () => void };
+export function Report({ r, game, habits, onBreak, onBackup, onShare, onClose }: Props) {
   const shown = Math.min(r.days, 7), days = history(habits, addDays(r.from, r.days - shown), shown), { boss } = game;
   const tall = Math.min(70, 10 * Math.max(2, ...days.map(d => d.due)));
   const times = r.knockouts === 1 ? tr('once') : plural(r.knockouts, 'time'), quests = plural(r.due, 'quest'), xp = `${r.xp.toLocaleString('en-GB')} XP`;
@@ -33,8 +34,23 @@ export function Report({ r, game, habits, onBackup, onShare, onClose }: { r: Rec
             {lines.map(l => <Text key={l} style={[ts.body, { color: l === cost ? C.hp : C.ink }]}>{l}</Text>)}
             {boss.max > 0 && !boss.won && <Text style={ts.body}>{tr`This week you face the ${tr(boss.name)}, weak to ${tr(STATS[boss.weak]).toLowerCase()}.`}</Text>}
           </View>
+          {onBreak && (
+            <View style={s.ask}>
+              <Field label={tr('Ill, or on holiday?')} hint={tr('Make it a break and those days cost nothing: your HP and XP come back, and your streaks go on.')}>
+                <Button
+                  kind="ghost"
+                  icon="pause"
+                  label={tr('It was a break')}
+                  onPress={() => {
+                    onBreak();
+                    close();
+                  }}
+                />
+              </Field>
+            </View>
+          )}
           {onBackup && (
-            <View style={s.backup}>
+            <View style={s.ask}>
               <Field label={tr('Time for a backup')} hint={tr('Your habits live on this phone only. Without one, a lost phone takes them along.')}>
                 <Button kind="ghost" label={tr('Save a backup')} onPress={onBackup} />
               </Field>
@@ -54,6 +70,6 @@ const s = StyleSheet.create({
   days: { flexDirection: 'row', marginTop: 8, marginBottom: 20 },
   day: { flex: 1, alignItems: 'center', gap: 8 },
   lines: { gap: 8, marginBottom: 24 },
-  backup: { marginBottom: 24 },
+  ask: { marginBottom: 24 },
   foot: { gap: 10 },
 });

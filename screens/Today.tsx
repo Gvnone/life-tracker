@@ -2,21 +2,21 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { LedIcon } from '../board';
 import {
-  addDays, countOn, daysBetween, earliest, type Game, type Habit, history, isDue, isPaused, slipped, STATS, stepOf, stops, type Tally, ticksInWeek, timeLeft, type Timer, timesOn,
+  addDays, breakFrom, countOn, daysBetween, earliest, type Game, type Habit, history, isDue, isPaused, slipped, STATS, stepOf, stops, type Tally, ticksInWeek, timeLeft, type Timer, timesOn,
 } from '../habits';
 import { dateText, tr } from '../lang';
 import { guess } from '../presets';
 import { C, F, onPaint, STAT_INK } from '../theme';
-import { Chip, Float, Icon, Lamp, plural, Press, RoundButton, Row, Screen, spot, Stack, ts, useNow } from '../ui';
+import { Button, Chip, Float, Icon, Lamp, plural, Press, RoundButton, Row, Screen, spot, Stack, ts, useNow } from '../ui';
 import { running } from './Habits';
 
 type Props = {
   game: Game; habits: Habit[]; today: string; day: string; timer: Timer | null; onDay: (day: string) => void; onCount: (h: Habit, day: string, n: number) => void; onSlip: (h: Habit, day: string) => void;
-  onLog: (id: string, day: string) => void; onTimer: (id: string) => void; onOpen: (id: string) => void; onAdd: () => void;
+  onLog: (id: string, day: string) => void; onTimer: (id: string) => void; onOpen: (id: string) => void; onAdd: () => void; onEndBreak: () => void;
 };
 
 // What to do today, or on the past day picked in the strip.
-export function Today({ game, habits, today, day, timer, onDay, onCount, onSlip, onLog, onTimer, onOpen, onAdd }: Props) {
+export function Today({ game, habits, today, day, timer, onDay, onCount, onSlip, onLog, onTimer, onOpen, onAdd, onEndBreak }: Props) {
   const active = habits.filter(h => h.done.includes(day) || (h.created <= day && !isPaused(h, day))), due = active.filter(h => isDue(h, day));
   // At the end: days off, and habits to stop. A habit for any day stays put when a tick makes it count.
   const off = active.filter(h => stops(h, day) || (!isDue(h, day) && !timesOn(h, day)));
@@ -37,7 +37,7 @@ export function Today({ game, habits, today, day, timer, onDay, onCount, onSlip,
     <Screen>
       <Plates game={game} />
       <Strip habits={habits} today={today} day={day} onDay={onDay} />
-      <Quest game={game} due={due} quits={active.some(h => stops(h, day))} today={today} day={day} onDay={onDay} />
+      <Quest game={game} due={due} quits={active.some(h => stops(h, day))} resting={breakFrom(habits)} today={today} day={day} onDay={onDay} onEndBreak={onEndBreak} />
       {[...active.filter(h => !off.includes(h)), ...off].map((h, i) => <View key={h.id + day} ref={i ? undefined : spot('habit')}>{row(h)}</View>)}
       <View ref={spot('add')}>
         <Press onPress={onAdd} style={s.add} scale={0.98} accessibilityRole="button" accessibilityLabel={tr('New habit')}>
@@ -116,7 +116,8 @@ function Strip({ habits, today, day, onDay }: { habits: Habit[]; today: string; 
   );
 }
 
-function Quest({ game, due, quits, today, day, onDay }: { game: Game; due: Habit[]; quits: boolean; today: string; day: string; onDay: (day: string) => void }) {
+type QuestProps = { game: Game; due: Habit[]; quits: boolean; resting?: string; today: string; day: string; onDay: (day: string) => void; onEndBreak: () => void };
+function Quest({ game, due, quits, resting, today, day, onDay, onEndBreak }: QuestProps) {
   const now = useNow();
   if (day !== today) {
     return (
@@ -134,17 +135,28 @@ function Quest({ game, due, quits, today, day, onDay }: { game: Game; due: Habit
   const [y, m, d] = today.split('-').map(Number), minutes = Math.max(0, Math.ceil((new Date(y, m - 1, d + 1).getTime() - now.getTime()) / 60_000));
   const time = minutes >= 60 ? tr`${Math.floor(minutes / 60)} h ${minutes % 60} min` : tr`${minutes} min`;
   const evening = now.getHours() >= 18, { xp, gold, hp } = game.reward, prize = tr`${xp} XP, ${gold} gold and ${hp} HP`;
+  const since = resting && resting < today ? dateText(resting) : tr('today|since');
   return (
     <View ref={spot('quest')} style={s.quest}>
       <View style={s.questTop}>
-        <Text style={[ts.title, s.grow]} accessibilityRole="header">{game.restToday ? (quits ? tr('Nothing to tick') : tr('Rest day')) : game.left ? tr`${game.left} to go` : tr('Quest cleared')}</Text>
+        <Text style={[ts.title, s.grow]} accessibilityRole="header">{game.restToday ? (resting ? tr('On a break') : quits ? tr('Nothing to tick') : tr('Rest day')) : game.left ? tr`${game.left} to go` : tr('Quest cleared')}</Text>
         {game.left > 0 && <Text style={ts.small}>{tr`${time} left`}</Text>}
       </View>
-      {game.restToday ? <Text style={ts.body}>{quits ? tr('A day without a slip counts by itself at midnight.') : tr('Nothing is due. Anything you tick anyway still earns XP.')}</Text>
+      {game.restToday ? !resting && <Text style={ts.body}>{quits ? tr('A day without a slip counts by itself at midnight.') : tr('Nothing is due. Anything you tick anyway still earns XP.')}</Text>
         : !game.left ? <Text style={ts.body}>{tr`Worth ${prize}. The next one starts in ${time}.`}</Text>
         : evening && game.danger ? <Text style={[ts.body, { color: C.hp }]}>{tr`What you leave undone costs ${game.danger} HP at midnight.`}</Text>
         : evening && game.tokens ? <Text style={ts.body}>{tr('Your rest token covers what you leave undone tonight.')}</Text>
         : <Text style={ts.body}>{due.length === 1 ? tr`Do it for ${prize}.` : tr`Finish them all for ${prize}.`}</Text>}
+      {resting && (
+        <>
+          <Text style={ts.body}>
+            {resting > today ? tr('Your break starts tomorrow. From then on nothing costs HP, and your streaks wait.')
+              : game.restToday ? tr`Since ${since}. Nothing costs HP, and your streaks wait until you end it.`
+              : tr`Your other habits have been on a break since ${since}.`}
+          </Text>
+          <Button kind="ghost" icon="play" label={tr('End the break')} onPress={onEndBreak} style={s.end} />
+        </>
+      )}
     </View>
   );
 }
@@ -227,6 +239,7 @@ const makeStyles = () => StyleSheet.create({
 
   quest: { marginTop: 20, marginBottom: 8, gap: 4 },
   questTop: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
+  end: { marginTop: 12 },
   back: { height: 44, justifyContent: 'center', paddingLeft: 12 },
   backText: { fontFamily: F.bold, fontSize: 15, color: C.led },
 

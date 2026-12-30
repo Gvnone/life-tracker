@@ -183,6 +183,12 @@ export const MN: Record<string, string> = {
   '{0} h {1} min': '{0} ц {1} мин',
   '{0} min': '{0} мин',
   '{0} XP, {1} gold and {2} HP': '{0} XP, {1} алт, {2} HP',
+  'On a break': 'Завсарлагатай',
+  'Your break starts tomorrow. From then on nothing costs HP, and your streaks wait.': 'Завсарлага маргааш эхэлнэ. Түүнээс хойш HP хасагдахгүй, дараалал тань хүлээнэ.',
+  'Since {0}. Nothing costs HP, and your streaks wait until you end it.': 'Эхэлсэн: {0}. Дуустал нь HP хасагдахгүй, дараалал тань хүлээнэ.',
+  'today|since': 'өнөөдөр',
+  'Your other habits have been on a break since {0}.': 'Бусад дадал тань завсарлагатай байна. Эхэлсэн: {0}.',
+  'End the break': 'Завсарлагыг дуусгах',
   'Rest day': 'Амралтын өдөр',
   '{0} to go': '{0} үлдлээ',
   'Quest cleared': 'Даалгавар биеллээ',
@@ -245,6 +251,13 @@ export const MN: Record<string, string> = {
   '{0}: slip noted': '{0}: тэсээгүйг тэмдэглэлээ',
   'It costs no HP. The days without one count from there again.': 'Үүнд HP хасагдахгүй. Дараагийн тэссэн өдрөөс дахин тоолно.',
   '{0} is finished': '«{0}» дадлыг дуусгалаа',
+  'Your break starts tomorrow': 'Завсарлага маргааш эхэлнэ',
+  'You’re on a break': 'Завсарлага эхэллээ',
+  'Nothing costs HP, and your streaks wait until you end it.': 'Дуустал нь HP хасагдахгүй, дараалал тань хүлээнэ.',
+  'Your break is over': 'Завсарлага дууслаа',
+  'Your habits count again from today.': 'Дадлууд тань өнөөдрөөс дахин тооцогдоно.',
+  'It was a break': 'Завсарлага байсан',
+  'Nothing was lost, and your streaks go on.': 'Юу ч хасагдаагүй, дараалал тань үргэлжилнэ.',
   'It keeps its XP. You find it at the bottom of Habits.': 'XP нь хэвээрээ. «Дадлууд» хуудасны доод хэсэгт байгаа.',
   '{0} is back at 0': '«{0}» дахин 0 боллоо',
   'Deleted {0}': '«{0}» дадлыг устгалаа',
@@ -418,6 +431,10 @@ export const MN: Record<string, string> = {
   '{0}s go best ({1}%), {2}s are the hardest ({3}%).': 'Хамгийн сайн өдөр: {0} ({1}%). Хамгийн хэцүү өдөр: {2} ({3}%).',
   'Paused': 'Түр зогссон',
   'Finished': 'Дууссан',
+  'Take a break': 'Завсарлага авах',
+  'Since when?': 'Хэзээнээс?',
+  'For days when you are ill or on holiday. Nothing costs HP, and your streaks wait until you end it.':
+    'Өвдсөн эсвэл амарч байгаа өдрүүдэд зориулав. Дуустал нь HP хасагдахгүй, дараалал тань хүлээнэ.',
   'Done {0}': '{0} хийсэн',
   'Counts by itself': 'Өөрөө тоологдоно',
   '{0}% in the last 30 days.': 'Сүүлийн 30 өдөрт {0}%.',
@@ -533,6 +550,8 @@ export const MN: Record<string, string> = {
     'Шөнө дунд хийлгүй үлдсэн дадал бүр {0} HP хасна. HP 0 болбол нокаутад орно: {1} XP алдаж, HP дахин дүүрнэ.',
   'A habit to stop counts by itself at midnight. A slip costs no HP, but its count starts again.':
     'Болих гэж буй дадал шөнө дунд өөрөө тэмдэглэгдэнэ. Тэсээгүй бол HP хасагдахгүй ч тоо нь дахин эхэлнэ.',
+  'Ill, or on holiday? Take a break on the Habits tab: nothing costs HP, and your streaks wait.':
+    'Өвдсөн, эсвэл амарч байна уу? «Дадлууд» хуудаснаас завсарлага аваарай: HP хасагдахгүй, дараалал тань хүлээнэ.',
   'Every Monday brings a new boss. Habits that train the stat it is weak to hit twice as hard.': 'Даваа гараг бүр шинэ босс ирнэ. Боссын сул талыг хөгжүүлдэг дадал хоёр дахин хүчтэй цохино.',
   'Every habit trains a stat, and each stat level is a bonus from the next day on.': 'Дадал бүр нэг чадварыг хөгжүүлнэ. Чадварын түвшин ахих бүрд маргаашаас нь давуу тал нэмэгдэнэ.',
   'Clear every quest from Monday to Sunday for {0} XP and {1} gold more.': 'Даваагаас Ням хүртэл бүх даалгавраа биелүүлбэл нэмээд {0} XP, {1} алт авна.',
@@ -564,8 +583,8 @@ export const MN: Record<string, string> = {
   'Makes a picture of this week or the last one, for a friend or a story. It doesn’t name your habits.':
     'Энэ болон өнгөрсөн долоо хоногоо зураг болгоод найздаа илгээж, сторидоо тавьж болно. Дадлуудын тань нэр зурагт гарахгүй.',
   'Open a habit': 'Дадлаа нээж үзээрэй',
-  'Tap one for its streak and its calendar, where you can fix any day. There you also pause or finish it, or change, move or delete it with the pencil.':
-    'Дадал дээрээ дарвал хэдэн өдөр дараалсныг болон хуанлийг нь харна. Хуанли дээр ямар ч өдрийг засаж болно. Мөн тэндээс түр зогсоож, дуусгаж, харандаагаар нь өөрчилж, зөөж, устгаж болно.',
+  'Tap one for its streak and its calendar, where you can fix any day. There you also pause or finish it, or change, move or delete it with the pencil. Ill or on holiday? “Take a break” under the list pauses them all.':
+    'Дадал дээрээ дарвал хэдэн өдөр дараалсныг болон хуанлийг нь харна. Хуанли дээр ямар ч өдрийг засаж болно. Мөн тэндээс түр зогсоож, дуусгаж, харандаагаар нь өөрчилж, зөөж, устгаж болно. Өвдсөн, эсвэл амарч байгаа бол жагсаалтын доорх «Завсарлага авах» бүгдийг нь зогсооно.',
   'Grow your hero': 'Баатраа хөгжүүлээрэй',
   'Every habit trains a stat, and each stat level is a bonus from the next day on. At level {0} your best stat gives you a class. Every 10 levels bring a new rank.':
     'Дадал бүр нэг чадварыг хөгжүүлж, чадварын түвшин ахих бүрд маргаашаас нь давуу тал нэмэгдэнэ. {0}-р түвшинд хамгийн сайн чадвараас тань дүр тодорно. 10 түвшин тутамд шинэ зэрэг авна.',
@@ -604,6 +623,9 @@ export const MN: Record<string, string> = {
   '{0} covered a day for you.': '{0} нэг өдрийг тань хамгаалсан.',
   '{0} covered days for you.': '{0} хэдэн өдрийг тань хамгаалсан.',
   'This week you face the {0}, weak to {1}.': 'Энэ долоо хоногийн босс: {0}. Сул тал: {1}.',
+  'Ill, or on holiday?': 'Өвдсөн, эсвэл амарсан уу?',
+  'Make it a break and those days cost nothing: your HP and XP come back, and your streaks go on.':
+    'Завсарлага болговол тэр өдрүүдэд юу ч хасагдахгүй: HP, XP тань буцаж ирнэ, дараалал тань үргэлжилнэ.',
   'Time for a backup': 'Нөөц хуулбар хийх цаг боллоо',
   'Your habits live on this phone only. Without one, a lost phone takes them along.': 'Дадлууд тань зөвхөн энэ утсанд байгаа. Нөөц хуулбаргүй бол утсаа алдвал дадлууд тань ч хамт алга болно.',
   'Go to today': 'Өнөөдөр лүү очих',

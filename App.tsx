@@ -20,9 +20,9 @@ import Svg, { Path } from 'react-native-svg';
 import type { IconArt } from './art';
 import { Board, LedIcon, type Show, WIPE_MS } from './board';
 import {
-  addDays, BONUS, type Buy, countOn, create, daysBetween, type Draft, earliest, edit, EVERY_DAY, exercises, finish, type Game, type Habit, history, isDay, isPaused, type Item,
+  addDays, BONUS, breakDays, type Buy, canBreak, countOn, create, daysBetween, type Draft, earliest, edit, endBreak, EVERY_DAY, exercises, finish, type Game, type Habit, history, isDay, isPaused, type Item,
   LEDS, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, setLifts, settle, slip, slipped, STATS, statLevel, stepOf,
-  stops, timeLeft, type Timer, timeUp, todayKey, weekday, weekOf,
+  stops, takeBreak, timeLeft, type Timer, timeUp, todayKey, weekday, weekOf,
 } from './habits';
 import { buzz, HOURS, mayNotify, mute, openFile, planReminders, ringsAt, saveFile, sound, tickSound, writeUs } from './phone';
 import { dateText, type Lang, lang, LANGS, setLang, tr } from './lang';
@@ -346,6 +346,17 @@ function Tracker() {
     say({ title: tr`${h.name} is finished`, text: tr('It keeps its XP. You find it at the bottom of Habits.'), undo: () => change(h.id, () => h) });
   };
 
+  // Starts or ends a break from every habit at once. Undoing it leaves what you ticked meanwhile.
+  const rest = (next: Habit[], title: string, text: string) => {
+    const put = (to: Habit[]) => setHabits(hs => hs.map(h => ({ ...h, paused: to.find(x => x.id === h.id)?.paused })));
+    buzz('light');
+    put(next);
+    say({ title, text, undo: () => put(habits) });
+  };
+  const startBreak = (from: string) =>
+    rest(takeBreak(habits, from), from > today ? tr('Your break starts tomorrow') : tr('You’re on a break'), tr('Nothing costs HP, and your streaks wait until you end it.'));
+  const stopBreak = () => rest(endBreak(habits, today), tr('Your break is over'), tr('Your habits count again from today.'));
+
   // A new light colour repaints the whole app (see `paint`).
   const pickLed = (l: Led) => {
     paint(l);
@@ -489,8 +500,8 @@ function Tracker() {
         </View>
         <View style={s.grow} key={fresh ? 'start' : tab} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'}>
           {fresh ? <Start onLang={chooseLang} hour={hour} onHour={chooseHour} onStart={start} onOwn={() => setOpen({ sheet: 'new' })} onLoad={() => setOpen({ sheet: 'settings', importing: true })} />
-            : tab === 'today' ? <Today game={game} habits={habits} today={today} day={day || today} timer={timer} onDay={setDay} onCount={count} onSlip={slipOn} onLog={log} onTimer={id => setOpen({ sheet: 'timer', id })} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} />
-            : tab === 'habits' ? <Habits game={game} habits={habits} today={today} probe={days[probe] ?? null} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} onShare={NATIVE ? undefined : shareWeek} />
+            : tab === 'today' ? <Today game={game} habits={habits} today={today} day={day || today} timer={timer} onDay={setDay} onCount={count} onSlip={slipOn} onLog={log} onTimer={id => setOpen({ sheet: 'timer', id })} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} onEndBreak={stopBreak} />
+            : tab === 'habits' ? <Habits game={game} habits={habits} today={today} probe={days[probe] ?? null} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} onShare={NATIVE ? undefined : shareWeek} onBreak={startBreak} onEndBreak={stopBreak} />
             : tab === 'hero' ? <Hero game={game} onSettings={() => setOpen({ sheet: 'settings' })} />
             : <Shop game={game} bought={bought} led={led} pet={pet} onBuy={buy} onLed={pickLed} onPet={setPet} />}
         </View>
@@ -569,6 +580,8 @@ function Tracker() {
           r={report}
           game={game}
           habits={habits}
+          onBreak={report.away && report.quests < report.due && habits.some(canBreak)
+            ? () => rest(takeBreak(habits, breakDays(habits, report.from)[0], today), tr('It was a break'), tr('Nothing was lost, and your streaks go on.')) : undefined}
           onBackup={needsBackup(habits, backup, today) ? exportSave : undefined}
           onShare={NATIVE || report.away ? undefined : () => setOpen({ sheet: 'week', monday: report.from })}
           onClose={() => {

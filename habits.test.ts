@@ -1,8 +1,8 @@
 // Run with `npm test` (Node runs TypeScript directly).
 import { at, BIG, BOSS_ART, HERO_ART, ICONS, ITEM_ART, PET_ART, TINY, widthOf } from './art.ts';
 import {
-  addDays, BADGES, BOSSES, CLASSES, countOn, create, edit, EVERY_DAY, history, isDue, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PETS, play, rankOf, rate, recap, reminders,
-  exercises, finish, liftText, resume, setCount, setDays, setLifts, settle, slip, span, statLevel, STAT_KEYS, stepOf, ticksFor, timeLeft, timeUp, todayKey, toggle, weekOf, type Buy, type Habit,
+  addDays, BADGES, BOSSES, breakDays, breakFrom, canBreak, CLASSES, countOn, create, edit, endBreak, EVERY_DAY, history, isDue, isPaused, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PETS, play, rankOf, rate, recap, reminders,
+  exercises, finish, liftText, resume, setCount, setDays, setLifts, settle, slip, span, statLevel, STAT_KEYS, stepOf, takeBreak, ticksFor, timeLeft, timeUp, todayKey, toggle, weekOf, type Buy, type Habit,
 } from './habits.ts';
 import { minutesIn, PRESETS } from './presets.ts';
 
@@ -170,6 +170,24 @@ eq([over.finished, over.paused, finish(resting, '2026-12-20').paused], [true, re
 eq(play([over], '2026-12-30'), play([resting], '2026-12-30'));
 eq(resume(over, '2026-12-30'), again);
 
+// A break from everything: ill from Friday, and noticed only on the next Wednesday. Nothing is lost, as if those days weren't there.
+const [ill, wed23] = ['2026-12-18', '2026-12-23'], team = [habit(span(mon, 4), mon), habit(span(mon, 4), mon, 'INT')];
+const well = play(team, '2026-12-17'), sick = play(team, wed23), since18 = takeBreak(team, breakDays(team, '2026-12-17')[0], wed23), cured = play(since18, wed23);
+eq([sick.damage, sick.knockouts, sick.of[team[0].id].streak], [100, 1, 0]);
+eq([cured.damage, cured.xp, cured.of[team[0].id].streak, cured.left, breakFrom(since18)], [0, well.xp + 50, 4, 2, undefined]); // + 50: a perfect week, as with a pause
+eq([cured.boss.max, play(takeBreak(team, ill, '2026-12-21'), wed23).boss.max, play(team.map(x => resume(pause(x, ill), wed23)), wed23).boss.max], [80, 100, 0]); // the boss waits for you
+// It starts on a day that isn't cleared yet, at most six days back; earlier breaks and the time before your first habit are no choice.
+eq([breakDays(team, '2026-12-17'), breakDays(team, '2026-12-19'), breakDays(team, '2026-12-28').length, breakDays(team, wed23, true)], [[ill], ['2026-12-19', ill], 7, [wed23, '2026-12-22']]);
+eq([breakDays(since18, wed23), breakDays([habit([], '2026-12-22')], wed23), breakDays([habit([mon], mon), habit([], mon)], mon)], [[wed23], [wed23, '2026-12-22'], [mon]]);
+// While it lasts nothing is due and nobody rings. Habits to stop go on, one paused by hand stays paused afterwards, a new or finished one is left alone.
+const away = takeBreak([...team, pause({ ...streak, id: 'p' }, '2026-12-17'), { ...over, id: 'o' }, { ...habit([], mon), id: 'q', stop: mon }], ill);
+eq([breakFrom(away), away.map(x => isPaused(x, wed23)), away.map(canBreak)], [ill, [true, true, true, true, false], Array(5).fill(false)]);
+eq([play(away, wed23).restToday, play(away, wed23).damage, reminders(away, new Date(2026, 11, 23, 10), 20)], [true, 0, []]);
+const home = endBreak([...away, { ...habit([], wed23), id: 'n' }], wed23);
+eq([breakFrom(home), home.map(x => isPaused(x, wed23))], [undefined, [false, false, true, true, false, false]]);
+eq([endBreak(takeBreak(team, ill), ill), endBreak(takeBreak(team, ill), '2026-12-17')].map(t => t.map(x => x.paused)), [[[], []], [[], []]]); // called off
+eq(breakFrom([finish(away[0], wed23)]), undefined);
+
 // A habit to stop: every day without a slip counts once it is over, so it never asks for anything today or later.
 const quit = create({ name: 'No sugar', stat: 'VIT', days: EVERY_DAY, stop: true }, 'q', mon), at17 = settle(quit, '2026-12-17');
 eq([quit.stop, settle(quit, mon).done, at17.done, settle(h, '2026-12-30') === h], [mon, [], span(mon, 3), true]);
@@ -250,7 +268,7 @@ eq([recap(trip, early, '2026-12-16', '2026-12-19')].map(r => [r?.damage, r?.toke
 eq([recap(trip, [], '2026-12-16', '2026-12-17'), recap(trip, [], '2026-12-17', '2026-12-17'), recap(trip, [], '2026-12-21', '2026-12-17'), recap([], [], '2026-12-01', '2026-12-17')], [null, null, null, null]);
 
 // Save files: a round trip keeps everything, older saves get the missing fields, anything else is refused.
-const saved = [mwf, fewer, any([mon]), setDays(eased, MWF, '2026-12-18'), lifter, again, { ...full, icon: 'drop' }, { ...half, id: 'half' }, { ...over, id: 'over' }, fell('2026-12-19', wed16)];
+const saved = [mwf, fewer, any([mon]), setDays(eased, MWF, '2026-12-18'), lifter, again, { ...full, icon: 'drop' }, { ...half, id: 'half' }, { ...over, id: 'over' }, away[0], fell('2026-12-19', wed16)];
 eq(parseSave(JSON.stringify({ app: 'life-tracker', habits: saved }), '2026-12-20')?.map(x => Object.entries(x).sort()), saved.map(x => Object.entries(x).sort()));
 eq(parseSave('[{"id":"k1","name":" Gym ","done":["2026-12-17","2026-12-16","2026-12-17"]}]', '2026-12-20'), [
   { id: 'k1', name: 'Gym', stat: 'STR', created: '2026-12-16', done: ['2026-12-16', '2026-12-17'] },
@@ -259,7 +277,7 @@ eq(parseSave('[{"id":"k2","name":"Read","done":[],"stat":"toString"}]', '2026-12
 const junk = [
   '', 'hello', '{}', 'null', '[1]', '[null]', '[{"id":"a","name":"x","done":[]},{"id":"a","name":"y","done":[]}]',
   ...['"done":["2026-13-01"]', '"name":" "', '"days":[7]', '"days":[]', '"times":0', '"times":7', '"was":[{"to":"2026-12-01","times":"3"}]', '"workout":1', '"log":[]', '"log":{"2026-12-01":[]}',
-    '"log":{"2026-12-01":[{"name":"x","sets":[]}]}', '"log":{"2026-12-01":[{"name":"x","sets":[{"kg":-1,"reps":5}]}]}', '"log":{"2026-12-01":[{"name":"x","sets":[{"kg":1,"reps":0}]}]}', '"goal":1', '"goal":"8"', '"finished":1', '"stop":true', '"slips":["x"]', '"slips":{}', '"counts":{"x":1}', '"counts":{"2026-12-01":-1}', '"was":[{}]', '"paused":[{"from":"now"}]']
+    '"log":{"2026-12-01":[{"name":"x","sets":[]}]}', '"log":{"2026-12-01":[{"name":"x","sets":[{"kg":-1,"reps":5}]}]}', '"log":{"2026-12-01":[{"name":"x","sets":[{"kg":1,"reps":0}]}]}', '"goal":1', '"goal":"8"', '"finished":1', '"stop":true', '"slips":["x"]', '"slips":{}', '"counts":{"x":1}', '"counts":{"2026-12-01":-1}', '"was":[{}]', '"paused":[{"from":"now"}]', '"paused":[{"from":"2026-12-01","all":1}]']
     .map(bad => `[{"id":"a","name":"x","done":[],${bad}}]`),
 ];
 eq(junk.map(t => parseSave(t, '2026-12-20')), junk.map(() => null));

@@ -21,8 +21,8 @@ export type Habit = {
   // Or a number of times a week, 1 to 6, on whichever days suit you.
   times?: number;
   was?: ({ to: string } & Plan)[];
-  // Breaks: not due from `from` until (not on) `to`, or until you resume it.
-  paused?: { from: string; to?: string }[];
+  // Breaks: not due from `from` until (not on) `to`, or until you resume it. `all` marks a break you took from every habit at once.
+  paused?: { from: string; to?: string; all?: boolean }[];
   // You are done with it: a break without an end, so it keeps all it earned.
   finished?: boolean;
   // A habit to stop ("No smoking") counts by itself: from this day on, every day without a slip is done once it is over.
@@ -157,8 +157,27 @@ export function edit(old: Habit, { days, times, stop, ...d }: Draft, today: stri
 // A paused habit keeps its history, XP and streak, and asks for nothing until you resume it.
 export const pause = (h: Habit, today: string): Habit => ({ ...h, paused: [...(h.paused ?? []), { from: today }] });
 export const resume = ({ finished: _, ...h }: Habit, today: string): Habit =>
-  ({ ...h, paused: h.paused?.map(b => (b.to ? b : { ...b, to: today })).filter(b => b.from !== b.to) });
+  ({ ...h, paused: h.paused?.map(b => (b.to ? b : { ...b, to: today })).filter(b => !b.to || b.from < b.to) });
 export const finish = (h: Habit, today: string): Habit => ({ ...(isPaused(h, today) ? h : pause(h, today)), finished: true });
+
+// A break from every habit at once, when you are ill or on holiday. Habits to stop go on: they can't cost anything, and their clean days are yours.
+export const canBreak = (h: Habit) => !h.stop && !h.finished && !h.paused?.some(b => !b.to);
+export const takeBreak = (habits: Habit[], from: string, to?: string) =>
+  habits.map(h => (canBreak(h) ? { ...h, paused: [...(h.paused ?? []), { from, ...(to && { to }), all: true }] } : h));
+const onBreak = (h: Habit) => (h.finished ? undefined : h.paused?.find(b => b.all && !b.to));
+export const breakFrom = (habits: Habit[]) => habits.map(onBreak).find(b => b)?.from;
+export const endBreak = (habits: Habit[], today: string) => habits.map(h => (onBreak(h) ? resume(h, today) : h));
+// The days a break can start on: `day`, and up to six before it if you noticed late. Never one whose quest you cleared, or
+// the Monday of a boss you beat (`won`), because a break would take that back. If `day` itself is one, it starts on the next.
+export function breakDays(habits: Habit[], day: string, won = false) {
+  const out: string[] = [], mine = habits.filter(h => !h.stop && !h.finished);
+  for (let d = day; out.length < 7; d = addDays(d, -1)) {
+    const open = mine.filter(h => h.created <= d && !isPaused(h, d)), due = open.filter(h => isDue(h, d));
+    if (!open.length || (won && weekday(d) === 0) || (due.length && due.every(h => h.done.includes(d)))) break;
+    out.push(d);
+  }
+  return out.length ? out : [addDays(day, 1)];
+}
 
 // The game. Everything is worked out from the ticked days, oldest first, so unticking a day takes back what it gave.
 export const QUEST_XP = 25;
@@ -276,7 +295,8 @@ export function play(habits: Habit[], today: string, bought: Buy[] = []) {
       dodged = questDays = 0;
       clean = monday && day >= start;
     }
-    if (monday && day > start) boss = arrive(habits, day);
+    // After a break over a Monday the boss comes on your first day back, with less HP for the days that are gone.
+    if ((monday && day > start) || (!boss.max && habits.some(h => h.paused?.some(b => b.all && b.to === day)))) boss = arrive(habits, day);
     const strike = (hit: number) => {
       if (!boss.max || boss.won || day < mondayOf(start)) return;
       boss.hp = Math.max(0, boss.hp - hit);
@@ -465,7 +485,7 @@ export function parseSave(text: string, today: string): Habit[] | null {
     const isPlan = (p: Record<string, unknown>) => (p.days === undefined || isWeek(p.days)) && (p.times === undefined || isTimes(p.times));
     if (!isPlan(item)) return null;
     if (was !== undefined && !(Array.isArray(was) && was.every(w => isObject(w) && isDay(w.to) && isPlan(w)))) return null;
-    if (paused !== undefined && !(Array.isArray(paused) && paused.every(b => isObject(b) && isDay(b.from) && (b.to === undefined || isDay(b.to))))) return null;
+    if (paused !== undefined && !(Array.isArray(paused) && paused.every(b => isObject(b) && isDay(b.from) && (b.to === undefined || isDay(b.to)) && (b.all === undefined || typeof b.all === 'boolean')))) return null;
     if (goal !== undefined && !(Number.isInteger(goal) && (goal as number) > 1)) return null;
     if (counts !== undefined && !(isObject(counts) && Object.entries(counts).every(([d, n]) => isDay(d) && Number.isFinite(n) && (n as number) >= 0))) return null;
     if (minutes !== undefined && !isMinutes(minutes)) return null;
@@ -486,7 +506,7 @@ export function parseSave(text: string, today: string): Habit[] | null {
       ...(was !== undefined && {
         was: (was as NonNullable<Habit['was']>).map(w => ({ to: w.to, ...(w.days && { days: tidy(w.days) }), ...(w.times && { times: w.times }) })).sort((a, b) => (a.to < b.to ? -1 : 1)),
       }),
-      ...(paused !== undefined && { paused: (paused as NonNullable<Habit['paused']>).map(b => ({ from: b.from, ...(b.to && { to: b.to }) })) }),
+      ...(paused !== undefined && { paused: (paused as NonNullable<Habit['paused']>).map(b => ({ from: b.from, ...(b.to && { to: b.to }), ...(b.all && { all: true }) })) }),
       ...(goal !== undefined && { goal: goal as number }),
       ...(typeof unit === 'string' && unit.trim() && { unit: unit.trim().slice(0, 12) }),
       ...(counts !== undefined && { counts: counts as Record<string, number> }),

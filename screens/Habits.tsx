@@ -1,10 +1,11 @@
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { LedIcon } from '../board';
-import { addDays, type Game, type Habit, history, isPaused, rate, type Tally, weekday } from '../habits';
+import { addDays, breakDays, breakFrom, canBreak, type Game, type Habit, history, isPaused, rate, type Tally, weekday } from '../habits';
 import { dateText, DAY_NAMES, dayName, tr } from '../lang';
 import { guess } from '../presets';
 import { C, F, onPaint, STAT_INK } from '../theme';
-import { Button, Head, plural, Row, Screen, spot, Stack, ts } from '../ui';
+import { Button, Chip, Field, Head, plural, Row, Screen, spot, spots, Stack, ts } from '../ui';
 
 export const schedule = (h: Pick<Habit, 'days' | 'times'> & { stop?: unknown }) =>
   h.stop ? tr('Counts by itself')
@@ -17,10 +18,11 @@ export const schedule = (h: Pick<Habit, 'days' | 'times'> & { stop?: unknown }) 
 // How long it has been going well.
 export const running = (h: Habit, days: number) => (h.stop ? tr`${plural(days, 'day')} clean` : tr`${days}-day streak`);
 
-type Props = { game: Game; habits: Habit[]; today: string; probe: Tally | null; onOpen: (id: string) => void; onAdd: () => void; onShare?: () => void };
+type Props = { game: Game; habits: Habit[]; today: string; probe: Tally | null; onOpen: (id: string) => void; onAdd: () => void; onShare?: () => void; onBreak: (from: string) => void; onEndBreak: () => void };
 
 // How it is going: your days on the board, the last month, the days of the week, and every habit.
-export function Habits({ game, habits, today, probe, onOpen, onAdd, onShare }: Props) {
+export function Habits({ game, habits, today, probe, onOpen, onAdd, onShare, onBreak, onEndBreak }: Props) {
+  const [asking, setAsking] = useState(false), free = breakDays(habits, today, game.boss.won);
   const ended = history(habits, addDays(today, -84), 84), month = rate(ended.slice(-30)), before = rate(ended.slice(-60, -30));
   // Habits for any day of the week stay out of this: their misses always fall at the end of a week.
   const fixed = history(habits.filter(h => !h.times), addDays(today, -84), 84);
@@ -72,6 +74,28 @@ export function Habits({ game, habits, today, probe, onOpen, onAdd, onShare }: P
       <Head title={tr('Habits')} />
       {list(habits.filter(h => !isPaused(h, today)), true)}
       <Button kind="ghost" icon="add" label={tr('New habit')} onPress={onAdd} style={s.add} />
+      {breakFrom(habits) ? <Button kind="ghost" icon="play" label={tr('End the break')} onPress={onEndBreak} style={s.rest} />
+        : habits.some(canBreak) && <Button kind="ghost" icon="pause" label={tr('Take a break')} onPress={() => (free.length > 1 ? setAsking(!asking) : onBreak(free[0]))} style={s.rest} />}
+      {asking && (
+        <View style={s.add} onLayout={e => spots.scroll?.scrollTo({ y: e.nativeEvent.layout.y - 90 })}>
+          <Field label={tr('Since when?')} hint={tr('For days when you are ill or on holiday. Nothing costs HP, and your streaks wait until you end it.')}>
+            <View style={s.chips}>
+              {free.map(d => (
+                <Chip
+                  key={d}
+                  role="button"
+                  on={false}
+                  label={d === today ? tr('Today') : d === addDays(today, -1) ? tr('Yesterday') : dayName(weekday(d))}
+                  onPress={() => {
+                    setAsking(false);
+                    onBreak(d);
+                  }}
+                />
+              ))}
+            </View>
+          </Field>
+        </View>
+      )}
       {paused.length > 0 && (
         <>
           <Head title={tr('Paused')} />
@@ -112,6 +136,8 @@ const makeStyles = () => StyleSheet.create({
   week: { flexDirection: 'row', marginBottom: 14 },
   weekday: { flex: 1, alignItems: 'center', gap: 8 },
   add: { marginTop: 18 },
+  rest: { marginTop: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
 let s = makeStyles();
 onPaint(() => (s = makeStyles()));
