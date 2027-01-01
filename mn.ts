@@ -55,14 +55,17 @@ export const MN: Record<string, string> = {
   'Hero': 'Баатар',
   'Shop': 'Дэлгүүр',
 
-  // The LED board
-  'LEVEL': 'ТҮВШИН',
-  'RANK': 'ЗЭРЭГ',
-  'VICTORY': 'ЯЛАЛТ',
-  'PERFECT': 'ТӨГС',
-  'WEEK': '7ХОНОГ',
-  'MY': 'МИНИЙ',
-  'Your last {0}, a light for every day': 'Сүүлийн {0}, өдөр бүр нэг гэрэл',
+  // What stands on the stage
+  'Level': 'Түвшин',
+  'Rank': 'Зэрэг',
+  'Clear!': 'Боллоо!',
+  'Hit': 'Цохих',
+  'Log|workout': 'Бичих',
+  'Perfect': 'Төгс',
+  'day combo': 'өдөр дараалан',
+  '{0} h': '{0} цаг',
+  'My week': 'Миний 7 хоног',
+  'Your last {0}, a dot for every day': 'Сүүлийн {0}, өдөр бүр нэг цэг',
   '{0}, level {1}, rank {2}': '{0}, {1}-р түвшин, {2} зэрэг',
   'The shop. You have {0} gold': 'Дэлгүүр. Танд {0} алт байна',
   'You have {0} of {1} HP. {2}': 'Таны HP: {0}/{1}. {2}',
@@ -144,10 +147,9 @@ export const MN: Record<string, string> = {
   'Tap Share (on Android, the browser’s menu), then Add to Home Screen, and start there. On an iPhone, what you tick on this page doesn’t move along.':
     'Share товчийг (Android дээр хөтчийнхөө цэсийг) дараад Add to Home Screen гэдгийг сонгож, тэндээс эхлээрэй. iPhone дээр энэ хуудсанд тэмдэглэсэн зүйл тийш шилжихгүй.',
   'Pick your first habits': 'Эхний дадлуудаа сонгоорой',
-  'Every one you tick earns XP and hits the boss of the week. Two or three is a good start.':
-    'Тэмдэглэсэн дадал бүр XP өгч, долоо хоногийн боссыг цохино. Хоёр, гурваас эхлэхэд хангалттай.',
-  'Pick {0}': '{0}: сонгох',
-  'Drop {0}': '{0}: болих',
+  'Every one you do hits the boss of the week. Start with two or three, and hit hard.':
+    'Хийсэн дадал бүр долоо хоногийн боссыг цохино. Хоёр гурваар эхэлж, хүчтэй цохиорой.',
+  'Pick': 'Сонгох',
   'Load a backup': 'Нөөц хуулбар ачаалах',
   'Start with {0}': 'Эхлэх ({0})',
   'Write my own habit': 'Өөрөө дадал бичих',
@@ -170,17 +172,14 @@ export const MN: Record<string, string> = {
   // Today
   'New habit': 'Шинэ дадал',
   'Level {0}': '{0}-р түвшин',
-  'Level {0} {1}': '{0}-р түвшин, {1}',
-  '{0} XP to go': '{0} XP дутуу',
+  'Level {0} {1}': '{1} {0}',
   'No boss yet': 'Босс алга',
   'Weak to': 'Сул тал:',
-  'Beaten': 'Ялагдсан',
   'Next one on Monday': 'Дараагийнх нь Даваад',
   'Today|day': 'Одоо',
   'Yesterday': 'Өчигдөр',
   'Back to today': 'Өнөөдөр лүү буцах',
   'Tick what you did but forgot to mark. It counts as if you had done it that day.': 'Хийсэн ч тэмдэглэхээ мартсанаа эндээс тэмдэглээрэй. Тэр өдөртөө хийснээр тооцогдоно.',
-  '{0} h {1} min': '{0} ц {1} мин',
   '{0} min': '{0} мин',
   '{0} XP, {1} gold and {2} HP': '{0} XP, {1} алт, {2} HP',
   'On a break': 'Завсарлагатай',
@@ -193,13 +192,11 @@ export const MN: Record<string, string> = {
   '{0} to go': '{0} үлдлээ',
   'Quest cleared': 'Даалгавар биеллээ',
   'Nothing is due. Anything you tick anyway still earns XP.': 'Өнөөдөр заавал хийх зүйл алга. Гэхдээ юу ч хийсэн, тэмдэглэвэл XP авна.',
-  'Worth {0}. The next one starts in {1}.': 'Шагнал: {0}. Дараагийн даалгавар эхлэхэд {1} бий.',
-  'What you leave undone costs {0} HP at midnight.': 'Хийлгүй үлдээвэл шөнө дунд {0} HP алдана.',
+  'You won {0}. The next round starts at midnight.': 'Шагнал: {0}. Дараагийн тулаан шөнө дунд эхэлнэ.',
+  'The round ends at midnight. Whatever is left costs you {0} HP.': 'Тулаан шөнө дунд дуусна. Хийлгүй үлдээвэл {0} HP алдана.',
   'Your rest token covers what you leave undone tonight.': 'Хийлгүй үлдээвэл өнөө шөнө амралтын тасалбар хамгаална.',
-  'Do it for {0}.': 'Хийвэл {0} авна.',
-  'Finish them all for {0}.': 'Бүгдийг нь хийвэл {0} авна.',
-  '{0} min left': '{0} мин үлдсэн',
-  'Paused, {0} min left': 'Түр зогссон, {0} мин үлдсэн',
+  'The round ends at midnight. Win it for {0}.': 'Тулаан шөнө дунд дуусна. Ялбал {0} авна.',
+  'The round ends at midnight. Finish them all for {0}.': 'Тулаан шөнө дунд дуусна. Бүгдийг нь хийвэл {0} авна.',
   '{0}, not finished': '{0}, дуусаагүй',
   '{0} of {1} this week': 'Энэ 7 хоногт {0}/{1}',
   '{0}, due today': '{0}, өнөөдөр заавал',
@@ -222,7 +219,7 @@ export const MN: Record<string, string> = {
   'Clear': 'Арилгах',
   'Add {0}': '{0} нэмэх',
 
-  // What the board tells after a tick, a purchase or a night
+  // What you read after a tick, a purchase or a night
   'Time is up': 'Цаг дууслаа',
   '{0} is ticked.': '«{0}» тэмдэглэгдлээ.',
   'Knocked out': 'Нокаутад орлоо',
@@ -262,7 +259,7 @@ export const MN: Record<string, string> = {
   '{0} is back at 0': '«{0}» дахин 0 боллоо',
   'Deleted {0}': '«{0}» дадлыг устгалаа',
   'Its history and XP went too.': 'Түүх, XP нь ч хамт устсан.',
-  '{0} is on': '«{0}» гэрэл аслаа',
+  '{0} is on': '«{0}» өнгө боллоо',
   'The {0} walks with you now': '{0} одооноос тантай хамт явна',
   'You drank a potion': 'Та эликсир уулаа',
   '{0} HP back.': '{0} HP нөхөгдлөө.',
@@ -422,7 +419,7 @@ export const MN: Record<string, string> = {
   'Take the tick back': 'Тэмдэглэгээг буцаах',
 
   // Habits
-  'A light for every day. Touch one to look back.': 'Өдөр бүр нэг гэрэл. Хүрээд эргэн хараарай.',
+  'A dot for every day. Touch one to look back.': 'Өдөр бүр нэг цэг. Хүрээд эргэн хараарай.',
   'of what was due in the last 30 days got done.': 'Сүүлийн 30 өдрийн биелэлт.',
   'That’s up from {0}% in the 30 days before.': 'Түүний өмнөх 30 өдөрт {0}% байсан тул өссөн байна.',
   'That’s down from {0}% in the 30 days before.': 'Түүний өмнөх 30 өдөрт {0}% байсан тул буурсан байна.',
@@ -480,7 +477,7 @@ export const MN: Record<string, string> = {
   'Buy {0} for {1} gold': '{0}: {1} алтаар авах',
   'You need {0} more': '{0} алт дутуу байна',
   'Companions': 'Аяны нөхөд',
-  'One of them can walk with you on the board.': 'Тэдний нэг нь самбар дээр тантай хамт явна.',
+  'One of them can stand by you in the fight.': 'Тэдний нэг нь тулаанд тантай хамт зогсоно.',
   'slime': 'Слайм',
   'cat': 'Муур',
   'owl': 'Шар шувуу',
@@ -492,14 +489,14 @@ export const MN: Record<string, string> = {
   'With you': 'Хамт яваа',
   'Call': 'Дуудах',
   '{0} walks with you': '{0} тантай хамт явна',
-  'Light colour': 'Гэрлийн өнгө',
+  'Your colour': 'Таны өнгө',
   'amber': 'Хув',
   'green': 'Ногоон',
   'ice': 'Мөс',
   'rose': 'Сарнай',
   'violet': 'Нил',
   '{0}, buy for {1} gold': '{0}, {1} алтаар авах',
-  'On': 'Асаасан',
+  'On': 'Сонгосон',
   'Yours': 'Таных',
 
   // Settings
@@ -563,22 +560,22 @@ export const MN: Record<string, string> = {
   'Next': 'Дараах',
   'Start|tour': 'Эхэлье',
   'You against the boss': 'Та боссын эсрэг',
-  'Every habit you tick is a blow. A new boss comes every Monday; beat it before the next one for XP and gold. Habits that train the stat it is weak to hit twice as hard.':
-    'Тэмдэглэсэн дадал бүр нэг цохилт болно. Даваа гараг бүр шинэ босс ирнэ; дараагийнх нь ирэхээс өмнө ялбал XP, алт авна. Боссын сул талыг хөгжүүлдэг дадал хоёр дахин хүчтэй цохино.',
-  'Tick what you did': 'Хийснээ тэмдэглээрэй',
-  'Tap the lamp on the right for XP; a longer streak earns more. A habit that counts takes a tap for each glass or page, one with a play sign opens a timer, and a workout asks for your sets, reps and weight.':
-    'Баруун талын дугуй товчийг дарж XP аваарай; олон өдөр дараалан хийх тусам нэмэгдэнэ. Тоолдог дадалд аяга, хуудас бүрд нэг дарна, ▶ тэмдэгтэй нь таймер нээнэ, дасгал нь сет, давталт, жинг тань асууна.',
+  'Every habit you do is a blow. A new boss comes every Monday; beat it before the next one for XP and gold. Habits that train the stat it is weak to hit twice as hard. The large number counts the days you won in a row.':
+    'Хийсэн дадал бүр нэг цохилт болно. Даваа гараг бүр шинэ босс ирнэ; дараагийнх нь ирэхээс өмнө ялбал XP, алт авна. Боссын сул талыг хөгжүүлдэг дадал хоёр дахин хүчтэй цохино. Том тоо нь хэдэн өдөр дараалан ялсныг харуулна.',
+  'Land a blow': 'Цохилтоо өгөөрэй',
+  'Tap a habit once you did it; a longer streak earns more XP. One that counts takes a tap for each glass or page, one that says Start opens a timer, and a workout asks for your sets, reps and weight. Hold any of them to open it.':
+    'Дадлаа хиймэгцээ дээр нь дараарай; олон өдөр дараалан хийх тусам XP нэмэгдэнэ. Тоолдог дадалд аяга, хуудас бүрд нэг дарна, «Эхлэх» гэсэн нь таймер нээнэ, дасгал нь сет, давталт, жинг тань асууна. Удаан дарвал дадал нээгдэнэ.',
   'Clear the day': 'Өдрийн даалгавар',
   'Finish everything that is due for {0} XP, {1} gold and {2} HP. At midnight each habit left undone costs {3} HP, and at 0 HP you are knocked out.':
     'Хийх ёстой бүхнээ дуусгавал {0} XP, {1} алт, {2} HP авна. Шөнө дунд хийлгүй үлдсэн дадал бүр {3} HP хасна. HP 0 болбол нокаутад орно.',
-  'Forgot to tick?': 'Тэмдэглэхээ мартсан уу?',
+  'Forgot one?': 'Мартсан уу?',
   'Tap the day here and fill it in. It counts as if you had done it that day.': 'Эндээс өдрөө сонгоод нөхөж тэмдэглээрэй. Тэр өдөртөө хийснээр тооцогдоно.',
   'Add more habits': 'Дадал нэмээрэй',
   'Pick a prepared one or write your own: on fixed days or a few times a week, done once, counting up, with a timer, or as a workout. One you want to stop counts by itself: you only tap when you slipped.':
     'Бэлнээс сонгох, эсвэл өөрөө бичиж болно: тогтмол өдрүүдэд, эсвэл 7 хоногт хэдэн удаа; нэг удаа хийх, тоолох, таймертай, эсвэл дасгал. Болих гэж буй зүйл өөрөө тоологдоно: тэсээгүй үедээ л дарна.',
-  'Your year in lights': 'Гэрлээр зурсан жил',
-  'A light for every day; touch one to look back. Below it you see how your last 30 days went and which weekday is the hardest.':
-    'Өдөр бүр нэг гэрэл; хүрээд эргэн хараарай. Доор нь сүүлийн 30 өдөр ямар байсныг, аль гараг хамгийн хэцүү байдгийг харна.',
+  'Your year in ink': 'Бэхээр зурсан жил',
+  'A dot for every day: the more you did the larger it is, and red if you did nothing. Touch one to look back. Below it you see how your last 30 days went and which weekday is the hardest.':
+    'Өдөр бүр нэг цэг: их хийх тусам том, юу ч хийгээгүй бол улаан. Хүрээд эргэн хараарай. Доор нь сүүлийн 30 өдөр ямар байсныг, аль гараг хамгийн хэцүү байдгийг харна.',
   'Show your week': 'Долоо хоногоо харуулаарай',
   'Makes a picture of this week or the last one, for a friend or a story. It doesn’t name your habits.':
     'Энэ болон өнгөрсөн долоо хоногоо зураг болгоод найздаа илгээж, сторидоо тавьж болно. Дадлуудын тань нэр зурагт гарахгүй.',
@@ -595,8 +592,8 @@ export const MN: Record<string, string> = {
   'Help for a bad day, or for a good one. Quests and bosses bring gold, and a week with every quest cleared {0} more. You can undo a purchase right after it.':
     'Хэцүү өдөрт ч, сайхан өдөрт ч хэрэг болох зүйлс. Даалгавар, босс алт өгнө, бүх даалгавраа биелүүлсэн долоо хоног нэмээд {0} алт өгнө. Худалдан авалтаа тэр дор нь буцааж болно.',
   'Make it yours': 'Өөрийнхөөрөө болгоорой',
-  'Buy a companion that walks with you, or another colour for all the lights. That was everything. Have fun!':
-    'Тантай хамт явах аяны нөхөр, эсвэл бүх гэрэлдээ өөр өнгө аваарай. Ингээд боллоо. Амжилт хүсье!',
+  'Buy a companion that stands by you, or another colour for everything you finish. That was everything. Now hit something!':
+    'Тантай хамт зогсох аяны нөхөр, эсвэл дуусгасан бүхэндээ өөр өнгө аваарай. Ингээд боллоо. Одоо цохиорой!',
 
   // The picture of your week
   'This week|picture': 'Энэ 7 хоног',

@@ -1,31 +1,34 @@
-// Makes the app's 8-bit sound effects from plain square and triangle waves and noise: node assets/sfx/make.mjs
+// Makes the app's sounds from noise and plain waves: node assets/sfx/make.mjs
 import { writeFileSync } from 'node:fs';
 
 const RATE = 22050;
-// Noise is a new value every cycle, from a fixed list, so the files come out the same every time.
-const hiss = n => (((Math.sin(n * 127.1) * 43758.5453) % 1) + 1) % 1;
-const wave = { square: (p, duty) => (p % 1 < duty ? 1 : -1), triangle: p => 1 - 4 * Math.abs((p % 1) - 0.5), noise: p => 2 * hiss(Math.floor(p)) - 1 };
+// Noise comes from a fixed list, so the files come out the same every time.
+const hiss = n => 2 * ((((Math.sin(n * 127.1) * 43758.5453) % 1) + 1) % 1) - 1;
+const wave = { sine: p => Math.sin(2 * Math.PI * p), triangle: p => 1 - 4 * Math.abs((p % 1) - 0.5), saw: p => 2 * (p % 1) - 1 };
 
-// Each note: a frequency (or [from, to] to slide), a length in ms, a wave, a volume; it fades out by its end.
-function render(notes) {
-  const out = [];
-  for (const { f, ms, type = 'square', duty = 0.5, vol = 0.25 } of notes) {
-    const n = Math.round((RATE * ms) / 1000);
-    let phase = 0;
-    for (let i = 0; i < n; i++) {
-      const t = i / n;
-      phase += (Array.isArray(f) ? f[0] + (f[1] - f[0]) * t : f) / RATE;
-      const env = Math.min(1, i / (RATE * 0.003)) * (1 - t) ** 1.5; // 3 ms fade-in, so no clicks
-      out.push(wave[type](phase, duty) * env * vol);
+// Layers on top of each other, each starting `at` some ms and fading out by its end. A wave has a frequency, or [from, to] to slide.
+// Noise has a filter that slides: `low` lets through what is under it (a punch), `high` what is above it (a blade).
+function render(layers) {
+  const out = new Float64Array(Math.round((RATE * Math.max(...layers.map(l => (l.at ?? 0) + l.ms))) / 1000));
+  for (const { at = 0, ms, f, low, high, type = 'sine', vol = 0.5 } of layers) {
+    const from = Math.round((RATE * at) / 1000), n = Math.round((RATE * ms) / 1000), [a, b] = [f ?? low ?? high].flat(), end = b ?? a;
+    let phase = 0, kept = 0;
+    for (let i = 0; i < n && from + i < out.length; i++) {
+      const t = i / n, hz = a * (end / a) ** t, env = Math.min(1, i / (RATE * 0.003)) * (1 - t) ** 1.8; // 3 ms fade-in, so no clicks
+      phase += hz / RATE;
+      const raw = f ? wave[type](phase) : hiss(i + ms);
+      kept += (raw - kept) * (f ? 1 : 1 - Math.exp((-2 * Math.PI * hz) / RATE));
+      out[from + i] += (high ? raw - kept : kept) * env * vol;
     }
   }
-  return out;
+  const peak = out.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  return peak > 0.95 ? out.map(v => (v * 0.95) / peak) : out;
 }
 
 // 16-bit mono PCM in a WAV file.
 function wav(samples) {
   const data = Buffer.alloc(samples.length * 2);
-  samples.forEach((v, i) => data.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), i * 2));
+  samples.forEach((v, i) => data.writeInt16LE(Math.round(v * 32767), i * 2));
   const head = Buffer.alloc(44);
   head.write('RIFF', 0);
   head.writeUInt32LE(36 + data.length, 4);
@@ -42,17 +45,18 @@ function wav(samples) {
   return Buffer.concat([head, data]);
 }
 
-const thin = f => ({ f, ms: 70, duty: 0.25 });
+// A chord like a distorted guitar's: a root, its fifth and its octave.
+const power = (root, at, ms, vol = 0.16) => [1, 1.5, 2].map(k => ({ f: root * k, at, ms, type: 'saw', vol }));
 const SOUNDS = {
-  // Six ticks up a pentatonic scale: every habit of the day sounds a step higher.
-  ...Object.fromEntries([784, 880, 1047, 1175, 1319, 1568].map((f, i) => [`tick${i + 1}`, [{ f, ms: 30, duty: 0.25 }, { f: f * 1.5, ms: 55, duty: 0.25 }]])),
-  hit: [{ f: [9000, 1500], ms: 40, type: 'noise', vol: 0.3 }, { f: [180, 60], ms: 90, type: 'triangle', vol: 0.6 }],
-  crit: [{ f: [12000, 900], ms: 90, type: 'noise', vol: 0.36 }, { f: [240, 45], ms: 220, type: 'triangle', vol: 0.7 }],
-  clear: [...[523, 659, 784].map(thin), { f: 1047, ms: 240, duty: 0.25 }],
-  fanfare: [...[392, 523, 659, 784].map(f => ({ f, ms: 90 })), { f: 1047, ms: 460 }],
-  coin: [...[1047, 1319, 1568].map(f => ({ f, ms: 40, type: 'triangle', vol: 0.45 })), { f: 2093, ms: 220, type: 'triangle', vol: 0.4 }],
-  hurt: [{ f: [330, 110], ms: 280, vol: 0.22 }],
+  // Six times a blade is drawn: every habit of the day sounds a step higher.
+  ...Object.fromEntries([784, 880, 1047, 1175, 1319, 1568].map((f, i) => [`tick${i + 1}`, [{ high: [900 * 1.1 ** i, 7000], at: 40, ms: 220, vol: 0.5 }, { f: f * 2, at: 60, ms: 260, type: 'triangle', vol: 0.1 }]])),
+  hit: [{ low: [2600, 200], ms: 160, vol: 0.9 }, { f: [150, 36], ms: 420, vol: 0.8 }],
+  crit: [{ low: [4200, 160], ms: 240, vol: 1.2 }, { f: [190, 30], ms: 620, vol: 0.9 }, { f: [95, 40], ms: 260, type: 'saw', vol: 0.2 }],
+  clear: [{ f: [80, 26], ms: 900, vol: 0.8 }, { high: [600, 9000], ms: 300, vol: 0.3 }, ...power(147, 0, 130), ...power(147, 140, 130), ...power(196, 280, 760)],
+  fanfare: [{ f: [90, 28], ms: 1000, vol: 0.8 }, ...power(147, 0, 150), ...power(175, 160, 150), ...power(196, 320, 150), ...power(220, 480, 950)],
+  coin: [{ f: 1047, ms: 60, type: 'triangle', vol: 0.4 }, { f: 1568, at: 50, ms: 60, type: 'triangle', vol: 0.4 }, { f: 2093, at: 100, ms: 260, type: 'triangle', vol: 0.4 }],
+  hurt: [{ low: [1800, 120], ms: 260, vol: 1 }, { f: [110, 34], ms: 460, vol: 0.8 }, { f: [220, 70], ms: 300, type: 'saw', vol: 0.14 }],
   bell: [{ f: 1047, ms: 1800, type: 'triangle', vol: 0.6 }], // a timer starts and ends with it
-  ko: [...[523, 392, 330].map(f => ({ f, ms: 130 })), { f: [262, 131], ms: 480 }],
+  ko: [{ f: [90, 24], ms: 1200, vol: 0.9 }, { low: [2400, 90], ms: 500, vol: 0.9 }, ...power(147, 0, 220), ...power(131, 230, 220), ...power(98, 460, 900)],
 };
-for (const [name, notes] of Object.entries(SOUNDS)) writeFileSync(new URL(`${name}.wav`, import.meta.url), wav(render(notes)));
+for (const [name, layers] of Object.entries(SOUNDS)) writeFileSync(new URL(`${name}.wav`, import.meta.url), wav(render(layers)));

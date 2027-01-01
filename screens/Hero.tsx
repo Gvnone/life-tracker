@@ -1,12 +1,9 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { BOSS_ART, type IconArt } from '../art';
-import { Dots, LedIcon } from '../board';
+import { Foe, Pic } from '../dots';
 import { BADGES, BONUS, BOSSES, CLASS_LEVEL, type Game, STAT_KEYS, STATS, statLevel, ticksFor } from '../habits';
 import { tr } from '../lang';
-import { C, F, onPaint, STAT_INK } from '../theme';
-import { cap, Head, Leds, low, plural, RoundButton, Row, Screen, spot, ts } from '../ui';
-
-const STAT_ICON: Record<keyof typeof STATS, IconArt> = { STR: 'sword', AGI: 'wing', VIT: 'shield', INT: 'bulb', WIS: 'eye' };
+import { C, F, onPaint } from '../theme';
+import { cap, Head, low, plural, RoundButton, Row, Screen, Slab, spot, ts } from '../ui';
 
 // You: your class and stats, the badges you earned, and every boss you met.
 export function Hero({ game, onSettings }: { game: Game; onSettings: () => void }) {
@@ -34,20 +31,8 @@ export function Hero({ game, onSettings }: { game: Game; onSettings: () => void 
       <View ref={spot('stats')} style={s.stats}>
         {STAT_KEYS.map(k => {
           const level = statLevel(game.stats[k]), from = ticksFor(level), to = ticksFor(level + 1), left = to - game.stats[k], now = game.bonus[k], then = game.tomorrow[k];
-          return (
-            <Row
-              key={k}
-              art={<LedIcon name={STAT_ICON[k]} color={STAT_INK[k]} size={36} dim={level ? 1 : 0.45} unlit={false} />}
-              title={tr(STATS[k])}
-              text={then > now ? tr`${BONUS[k].says(then)}, from tomorrow` : now ? BONUS[k].says(now) : tr`At level 1: ${low(BONUS[k].says(BONUS[k].per))}`}
-              right={<Text style={ts.number} accessibilityLabel={tr`Level ${level}`}>{level}</Text>}
-            >
-              <View style={s.way}>
-                <Leds value={game.stats[k] - from} max={to - from} color={STAT_INK[k]} count={12} />
-                <Text style={ts.small}>{tr`${plural(left, 'tick')} to level ${level + 1}`}</Text>
-              </View>
-            </Row>
-          );
+          const text = then > now ? tr`${BONUS[k].says(then)}, from tomorrow` : now ? BONUS[k].says(now) : tr`At level 1: ${low(BONUS[k].says(BONUS[k].per))}`, way = tr`${plural(left, 'tick')} to level ${level + 1}`;
+          return <Slab key={k} title={tr(STATS[k])} text={text} k={(game.stats[k] - from) / (to - from)} right={String(level)} label={`${tr(STATS[k])}. ${tr`Level ${level}`}. ${text}. ${way}`} />;
         })}
       </View>
 
@@ -58,8 +43,8 @@ export function Hero({ game, onSettings }: { game: Game; onSettings: () => void 
           const met = times === 1 ? tr('Beaten once') : times === 2 ? tr('Beaten twice') : times ? tr`Beaten ${times} times` : here ? tr('This week') : ' ';
           return (
             <View key={b.name} style={s.boss} accessible accessibilityLabel={known ? tr`${name}, weak to ${tr(STATS[b.weak]).toLowerCase()}. ${met}` : tr('A boss you have not met yet')}>
-              <Dots art={BOSS_ART[b.name]} height={56} shadow={known ? undefined : C.line} unlit={false} />
-              <Text style={[ts.small, s.center, known && { color: C.ink }]} numberOfLines={1}>{known ? name.split(' ')[1] : tr('Not met yet')}</Text>
+              <Foe name={b.name} width={76} met={known} />
+              <Text style={[s.foe, s.center, !known && { color: C.ink3 }]} numberOfLines={1}>{known ? name.split(' ')[1] : tr('Not met yet')}</Text>
               <Text style={[ts.small, s.center]} numberOfLines={1}>{met}</Text>
             </View>
           );
@@ -72,7 +57,7 @@ export function Hero({ game, onSettings }: { game: Game; onSettings: () => void 
         return (
           <Row
             key={b.name}
-            art={<LedIcon name="trophy" color={got ? C.gold : C.line2} size={30} unlit={false} />}
+            art={<Pic name="trophy" color={got ? C.led : C.line2} size={30} />}
             title={tr(b.name)}
             text={tr(b.how)}
             quiet={!got}
@@ -88,8 +73,8 @@ const makeStyles = () => StyleSheet.create({
   grow: { flex: 1 },
   center: { textAlign: 'center' },
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  stats: { marginTop: 10 },
-  way: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
+  stats: { marginTop: 18 },
+  foe: { fontFamily: F.big, fontSize: 14, lineHeight: 19, color: C.ink },
   bosses: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18, paddingTop: 6 },
   boss: { width: '33.33%', alignItems: 'center', gap: 2 },
   count: { fontFamily: F.semi, fontSize: 14, color: C.ink2 },

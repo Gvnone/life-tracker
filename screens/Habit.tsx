@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native';
-import { LedIcon } from '../board';
+import { Pic } from '../dots';
 import {
   addDays, countOn, type Draft, EVERY_DAY, exercises, type Game, type Habit, history, isDue, isMinutes, isPaused, liftText, rate, slipped, span, STAT_KEYS, STATS, type Stat, stops, weekday,
 } from '../habits';
 import { dateText, DAY_NAMES, dayName, tr } from '../lang';
 import { guess, minutesIn, PICKS, type Preset } from '../presets';
-import { C, F, glow, onPaint, STAT_INK, statHint } from '../theme';
+import { C, F, onPaint, statHint } from '../theme';
 import { Button, Chip, Days, Field, plural, RoundButton, Sheet, Trend, ts } from '../ui';
 import { schedule } from './Habits';
 
@@ -30,7 +30,7 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdi
     <Sheet
       title={h.name}
       onClose={onClose}
-      left={<LedIcon name={h.icon ?? guess(h.name).icon} color={STAT_INK[h.stat]} size={40} unlit={false} />}
+      left={<Pic name={h.icon ?? guess(h.name).icon} size={40} />}
       right={<RoundButton icon="pencil" label={tr`Edit ${h.name}`} onPress={onEdit} />}
     >
       {close => (
@@ -60,7 +60,7 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdi
                     <Text style={ts.name}>{name}</Text>
                     <Text style={ts.small}>{tr`Best ${liftText([best])}`}</Text>
                   </View>
-                  {trend.length > 1 && <Trend values={trend} color={STAT_INK[h.stat]} />}
+                  {trend.length > 1 && <Trend values={trend} />}
                 </Pressable>
                 {open && days.slice(-8).reverse().map(d => (
                   <View key={d.day} style={s.past}>
@@ -93,7 +93,7 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdi
                   aria-checked={on ? true : some ? 'mixed' : false}
                   accessibilityLabel={slip ? `${dateText(d)}, ${tr('Slipped')}` : dateText(d)}
                 >
-                  <View style={[s.lamp, due && !later && s.lampDue, some && s.lampSome, on && s.lampOn, d === today && !on && s.lampToday, slip && s.lampSlip]}>
+                  <View style={[s.day, due && !later && s.dayDue, some && s.daySome, on && s.dayOn, d === today && !on && s.dayNow, slip && s.daySlip]}>
                     <Text style={[s.date, (later || !due) && { color: C.ink3 }, later && s.faint, on && { color: C.ledInk }]}>{Number(d.slice(8))}</Text>
                   </View>
                 </Pressable>
@@ -149,7 +149,7 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
     close();
   };
   return (
-    <Sheet title={habit ? tr('Edit habit') : tr('New habit')} onClose={onClose} onOpen={() => !habit && field.current?.focus()} left={<LedIcon name={mine} color={STAT_INK[trains]} size={40} />}>
+    <Sheet title={habit ? tr('Edit habit') : tr('New habit')} onClose={onClose} onOpen={() => !habit && field.current?.focus()} left={<Pic name={mine} size={40} />}>
       {close => (
         <View style={s.form}>
           <TextInput
@@ -218,7 +218,7 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
 
           <Field label={tr('What does it train?')} hint={tr`${tr(STATS[trains])} suits ${statHint(trains)}.`}>
             <View style={s.chips} accessibilityRole="radiogroup">
-              {STAT_KEYS.map(k => <Chip key={k} label={tr(STATS[k])} on={trains === k} tone={STAT_INK[k]} onPress={() => setStat(k)} />)}
+              {STAT_KEYS.map(k => <Chip key={k} label={tr(STATS[k])} on={trains === k} onPress={() => setStat(k)} />)}
             </View>
           </Field>
 
@@ -226,7 +226,7 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
             <View style={s.icons} accessibilityRole="radiogroup">
               {PICKS.map(k => (
                 <Pressable key={k} onPress={() => setIcon(k)} style={[s.icon, k === mine && s.iconOn]} accessibilityRole="radio" aria-checked={k === mine} accessibilityLabel={tr(k)}>
-                  <LedIcon name={k} color={STAT_INK[trains]} size={30} dim={k === mine ? 1 : 0.5} unlit={false} />
+                  <Pic name={k} size={30} color={k === mine ? C.bg : C.ink2} />
                 </Pressable>
               ))}
             </View>
@@ -264,7 +264,7 @@ const makeStyles = () => StyleSheet.create({
   facts: { flexDirection: 'row', marginTop: 20, marginBottom: 18 },
   fact: { flex: 1, alignItems: 'center', gap: 2 },
   log: { marginBottom: 14 },
-  lift: { borderBottomWidth: 1, borderColor: C.line },
+  lift: { borderBottomWidth: 2, borderColor: C.line },
   liftTop: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 62, paddingVertical: 8 },
   past: { flexDirection: 'row', gap: 12, paddingBottom: 10 },
   when: { width: 52 },
@@ -272,13 +272,13 @@ const makeStyles = () => StyleSheet.create({
   monthHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 6 },
   cell: { width: `${100 / 7}%`, alignItems: 'center', justifyContent: 'center', paddingVertical: 2 },
-  lamp: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  lampDue: { backgroundColor: C.raised },
-  lampSome: { borderWidth: 2, borderColor: C.ledDeep },
-  lampOn: { backgroundColor: C.led, boxShadow: `0 0 12px ${glow(0.35)}` },
-  lampToday: { borderWidth: 2, borderColor: C.led },
-  lampSlip: { borderWidth: 2, borderColor: C.hp },
-  date: { fontFamily: F.semi, fontSize: 15, color: C.ink },
+  day: { width: 38, height: 40, alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-12deg' }] },
+  dayDue: { backgroundColor: C.raised },
+  daySome: { borderWidth: 2, borderColor: C.led },
+  dayOn: { backgroundColor: C.led },
+  dayNow: { borderWidth: 2, borderColor: C.ink },
+  daySlip: { borderWidth: 2, borderColor: C.red },
+  date: { fontFamily: F.bold, fontSize: 15, color: C.ink },
   breaks: { marginTop: 16, gap: 10 },
 
   form: { gap: 24 },
@@ -290,8 +290,8 @@ const makeStyles = () => StyleSheet.create({
   goal: { width: 104 },
   unit: { flex: 1, minWidth: 0 },
   icons: { flexDirection: 'row', flexWrap: 'wrap' },
-  icon: { width: `${100 / 6}%`, height: 54, alignItems: 'center', justifyContent: 'center', borderRadius: 16 },
-  iconOn: { backgroundColor: C.raised },
+  icon: { width: `${100 / 6}%`, height: 54, alignItems: 'center', justifyContent: 'center' },
+  iconOn: { backgroundColor: C.ink },
   delete: { flex: 1, height: 44 },
 });
 let s = makeStyles();

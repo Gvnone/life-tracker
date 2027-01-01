@@ -1,24 +1,19 @@
 // Each style from its own file: the packages' main file would put all their styles in the app, 2 MB more.
-import { Doto_900Black } from '@expo-google-fonts/doto/900Black';
 import { MonaSans_400Regular } from '@expo-google-fonts/mona-sans/400Regular';
 import { MonaSans_500Medium } from '@expo-google-fonts/mona-sans/500Medium';
 import { MonaSans_600SemiBold } from '@expo-google-fonts/mona-sans/600SemiBold';
 import { MonaSans_700Bold } from '@expo-google-fonts/mona-sans/700Bold';
-import { MonaSans_800ExtraBold } from '@expo-google-fonts/mona-sans/800ExtraBold';
 import { Onest_400Regular } from '@expo-google-fonts/onest/400Regular';
 import { Onest_500Medium } from '@expo-google-fonts/onest/500Medium';
 import { Onest_600SemiBold } from '@expo-google-fonts/onest/600SemiBold';
 import { Onest_700Bold } from '@expo-google-fonts/onest/700Bold';
-import { Onest_800ExtraBold } from '@expo-google-fonts/onest/800ExtraBold';
+import { Rubik_900Black_Italic } from '@expo-google-fonts/rubik/900Black_Italic';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { loadAsync } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Easing, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
-import type { IconArt } from './art';
-import { Board, LedIcon, type Show, WIPE_MS } from './board';
 import {
   addDays, BONUS, breakDays, type Buy, canBreak, countOn, create, daysBetween, type Draft, earliest, edit, endBreak, EVERY_DAY, exercises, finish, type Game, type Habit, history, isDay, isPaused, type Item,
   LEDS, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, setLifts, settle, slip, slipped, STATS, statLevel, stepOf,
@@ -28,9 +23,9 @@ import { buzz, HOURS, mayNotify, mute, openFile, planReminders, ringsAt, saveFil
 import { dateText, type Lang, lang, LANGS, setLang, tr } from './lang';
 import { MN } from './mn';
 import { guess, local, type Preset, PRESETS } from './presets';
-import { battle, dayAt, type Fighter, type Fx, FX_MS, HIT_MS, MAX_WEEKS, type Moment, moment, MOMENT_MS, portrait, poster, stall, title, year } from './scene';
+import { type Blow, type Scene, Stage, TURN_MS, WIND_UP } from './stage';
 import { Editor, HabitSheet } from './screens/Habit';
-import { Habits } from './screens/Habits';
+import { Habits, MAX_WEEKS, Year } from './screens/Habits';
 import { Hero } from './screens/Hero';
 import { Report } from './screens/Report';
 import { Settings } from './screens/Settings';
@@ -41,8 +36,8 @@ import { Today } from './screens/Today';
 import { type Tab, Tour } from './screens/Tour';
 import { Week } from './screens/Week';
 import { Workout } from './screens/Workout';
-import { C, dress, F, type Led, LED_INK, motion, NATIVE, onPaint, paint, RANK_INK } from './theme';
-import { cap, Card, type Gain, Icon, list, low, type Note, plural, Press, spot, Toast, WIDE } from './ui';
+import { C, dress, F, type Led, motion, NATIVE, onPaint, paint, RANK_INK } from './theme';
+import { cap, Card, climb, Cover, type Gain, Icon, list, low, type Note, plural, Press, spot, Toast, WIDE } from './ui';
 
 const KEY = 'habits.v1';
 const SHOP = 'shop.v1'; // what was bought, as { bought }
@@ -55,22 +50,21 @@ const BACKUP = 'backup.v1'; // the day of the last backup
 const TIMER = 'timer.v1'; // the timer that is on, '' for none
 const TOUR = 'tour.v1'; // 'seen' once the tour was taken or skipped
 const LANG = 'lang.v1'; // 'en' or 'mn', once you picked one
-const TABS: { key: Tab; label: () => string; icon: IconArt }[] = [
-  { key: 'today', label: () => tr('Today'), icon: 'sword' }, { key: 'habits', label: () => tr('Habits'), icon: 'week' },
-  { key: 'hero', label: () => tr('Hero'), icon: 'helm' }, { key: 'shop', label: () => tr('Shop'), icon: 'coin' },
+const TABS: { key: Tab; label: () => string }[] = [
+  { key: 'today', label: () => tr('Today') }, { key: 'habits', label: () => tr('Habits') }, { key: 'hero', label: () => tr('Hero') }, { key: 'shop', label: () => tr('Shop') },
 ];
 const FONTS = {
-  en: { MonaSans_400Regular, MonaSans_500Medium, MonaSans_600SemiBold, MonaSans_700Bold, MonaSans_800ExtraBold },
-  mn: { Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold, Onest_800ExtraBold },
+  en: { MonaSans_400Regular, MonaSans_500Medium, MonaSans_600SemiBold, MonaSans_700Bold },
+  mn: { Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold },
 };
 // Puts the app in a language: its letters first, then its words. Without the fonts the phone's own letters do.
 async function speak(l: Lang) {
-  await loadAsync({ ...FONTS[l], Doto_900Black, ...Icon.font }).catch(() => {});
+  await loadAsync({ ...FONTS[l], Rubik_900Black_Italic, ...Icon.font }).catch(() => {});
   setLang(l);
   dress(l);
 }
 const phoneLang = () => ((NATIVE ? Intl.DateTimeFormat().resolvedOptions().locale : navigator.language).startsWith('mn') ? 'mn' : 'en');
-type Big = Omit<Moment, 'at' | 'hero'> & { title: string; gains?: Gain[]; lines: string[] };
+type Big = { kind: 'level' | 'rank' | 'won' | 'ko' | 'perfect'; word: string; title: string; tone: string; gains?: Gain[]; lines: string[] };
 type Open = { sheet: 'habit' | 'edit' | 'timer'; id: string } | { sheet: 'new' } | { sheet: 'workout'; id: string; day: string } | { sheet: 'settings'; importing?: boolean } | { sheet: 'week'; monday: string };
 const owns = (bought: Buy[], item: string) => item === 'amber' || bought.some(b => b.item === item);
 const words = (lines: (string | false | 0 | null | undefined)[]) => lines.filter((l): l is string => !!l);
@@ -89,7 +83,7 @@ export default function App() {
 }
 
 function Tracker() {
-  const insets = useSafeAreaInsets(), width = Math.min(useWindowDimensions().width, WIDE), under = insets.top + width / 2;
+  const insets = useSafeAreaInsets(), { width, height } = useWindowDimensions();
   const [loaded, setLoaded] = useState(false);
   const [tongue, setTongue] = useState(lang); // the language, so that a new one draws everything again
   const [today, setToday] = useState(todayKey);
@@ -109,8 +103,7 @@ function Tracker() {
   const [report, setReport] = useState<Recap | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [cards, setCards] = useState<{ queue: Big[]; at: number }>({ queue: [], at: 0 }); // big moments, shown one by one
-  const [fx, setFx] = useState<Fx[]>([]);
-  const [xpWas, setXpWas] = useState<Fighter['was']>();
+  const [blow, setBlow] = useState<Blow>(); // the last one struck, by you or by the boss
   const game = useMemo(() => play(habits, today, bought), [habits, today, bought]);
   const seen = useRef<{ game: Game; today: string } | null>(null);
   const act = useRef<{ habit?: Habit; day: string } | null>(null); // what you just did; undoing something never sets it
@@ -196,7 +189,10 @@ function Tracker() {
     seen.current = { game, today };
     act.current = null;
     if (!before) return;
-    if (game.xp < before.game.xp) clearTimeout(soon.current); // taken back before it was celebrated
+    if (game.xp < before.game.xp) { // taken back before it was celebrated
+      clearTimeout(soon.current);
+      setBlow(undefined);
+    }
     if (before.today < today) morning(before.game, before.today);
     else if (before.today === today && did) react(before.game, did);
   }, [game, loaded, today]);
@@ -217,10 +213,10 @@ function Tracker() {
       sound(r.damage ? 'hurt' : 'clear');
     } else if (game.knockouts > was.knockouts) {
       const fine = game.fined - was.fined;
-      celebrate([{ kind: 'ko', tone: C.hp, title: tr('Knocked out'), gains: fine ? [{ n: -fine, of: 'XP', tone: C.hp }] : [], lines: [tr('Your HP ran out last night.'), tr('It is full again.')] }]);
+      celebrate([{ kind: 'ko', word: 'K.O.', tone: C.red, title: tr('Knocked out'), gains: fine ? [{ n: -fine, of: 'XP', tone: C.red }] : [], lines: [tr('Your HP ran out last night.'), tr('It is full again.')] }]);
     } else if (hurt > 0) {
-      say({ title: tr`You lost ${hurt} HP last night`, text: tr('For what was left undone.'), tone: C.hp });
-      setFx([{ kind: 'hurt', at: Date.now(), n: hurt }]);
+      say({ title: tr`You lost ${hurt} HP last night`, text: tr('For what was left undone.'), bad: true });
+      setBlow({ kind: 'hurt', at: Date.now(), n: hurt });
       sound('hurt');
       buzz('hurt');
     } else if (game.used > was.used) {
@@ -235,23 +231,18 @@ function Tracker() {
 
   // Something you just did: the blow lands, the boss falls, you level up.
   function react(was: Game, { habit, day: on }: { habit?: Habit; day: string }) {
-    const wait = habit ? 0 : WIPE_MS, now = Date.now() + wait; // a bomb flies once the board has turned to the fight
+    const wait = habit ? 0 : TURN_MS, now = Date.now() + wait; // a bomb flies once the page has turned to the fight
     const { boss } = game, gained = game.xp - was.xp, blow = was.boss.hp - boss.hp, won = boss.won && !was.boss.won;
     if (gained <= 0 && blow <= 0) return;
     const cleared = game.questToday && !was.questToday, records = habits.filter(h => h.id === habit?.id).flatMap(h => exercises(h)).filter(e => e.days.some(d => d.day === on && d.record)).map(e => e.name);
     const hard = !habit || habit.stat === boss.weak || records.length > 0;
-    const next: Fx[] = blow > 0 ? [{ kind: 'hit', at: now, by: habit?.stat ?? 'bomb', n: blow, weak: hard }] : [{ kind: 'gain', at: now, n: gained }];
-    if (won) next.push({ kind: 'fall', at: now });
-    if (cleared) next.push({ kind: 'cheer', at: now + HIT_MS });
-    setFx(old => [...old.filter(f => now - f.at < FX_MS), ...next]);
-    if (game.level === was.level) setXpWas({ xp: was.into / was.next, at: now });
+    const lands = blow > 0 ? blow : gained;
+    setBlow({ kind: blow > 0 ? 'hit' : 'gain', at: now, n: lands, crit: blow > 0 && hard, clear: cleared ? tr('Clear!') : undefined, fall: won });
     if (habit) sound(tickSound(habits.filter(h => h.done.includes(today)).length));
-    if (blow > 0) {
-      setTimeout(() => {
-        sound(hard ? 'crit' : 'hit');
-        buzz(hard ? 'heavy' : 'blow');
-      }, wait + HIT_MS);
-    }
+    setTimeout(() => {
+      sound(blow > 0 && hard ? 'crit' : 'hit');
+      buzz(hard ? 'heavy' : 'blow');
+    }, wait + WIND_UP);
 
     const k = habit?.stat, badges = game.titles.filter(t => !was.titles.includes(t)), up = game.rank !== was.rank;
     const prize = list([`${game.reward.xp} XP`, tr`${game.reward.gold} gold`, game.hp > was.hp && `${game.hp - was.hp} HP`]);
@@ -264,14 +255,14 @@ function Tracker() {
     }
     const told = more.map(m => words([`${m.title}.`, m.text]).join(' '));
     const big: Big[] = [];
-    const brings = (xp: number, gold: number): Gain[] => [{ n: xp, of: 'XP', tone: C.led }, { n: gold, of: tr('gold'), tone: C.gold }];
-    if (won) big.push({ kind: 'won', tone: C.led, title: tr`${tr(boss.name)} beaten`, gains: brings(boss.xp, boss.gold), lines: [tr('A new boss comes on Monday.')] });
+    const brings = (xp: number, gold: number): Gain[] => [{ n: xp, of: 'XP', tone: C.led }, { n: gold, of: tr('gold'), tone: C.ink }];
+    if (won) big.push({ kind: 'won', word: 'K.O.', tone: C.led, title: tr`${tr(boss.name)} beaten`, gains: brings(boss.xp, boss.gold), lines: [tr('A new boss comes on Monday.')] });
     if (game.perfect > was.perfect) {
-      big.push({ kind: 'perfect', tone: C.led, title: tr('Perfect week'), gains: brings(PERFECT.xp, game.reward.week), lines: [tr('Every quest cleared, Monday to Sunday.')] });
+      big.push({ kind: 'perfect', word: '7/7', tone: C.led, title: tr('Perfect week'), gains: brings(PERFECT.xp, game.reward.week), lines: [tr('Every quest cleared, Monday to Sunday.')] });
     }
     if (game.level > was.level) {
       big.push({
-        kind: up ? 'rank' : 'level', text: up ? game.rank : String(game.level), tone: up ? RANK_INK[game.rank] : C.led, title: up ? tr`Rank ${game.rank}` : tr`Level ${game.level}`,
+        kind: up ? 'rank' : 'level', word: up ? game.rank : String(game.level), tone: up ? RANK_INK[game.rank] : C.led, title: up ? tr`Rank ${game.rank}` : tr`Level ${game.level}`,
         lines: words([
           up && tr`You reached level ${game.level}, and your cape has a new colour.`,
           game.class && !was.class && tr`You are a ${tr(game.class)} now, so your ${tr(STATS[game.top]).toLowerCase()} bonus counts double.`,
@@ -281,12 +272,12 @@ function Tracker() {
     }
     if (big.length) {
       big[big.length - 1].lines.push(...words([cleared && tr`Quest cleared: ${prize}.`, ...told]));
-      soon.current = setTimeout(() => celebrate(big), tab !== 'today' ? 0 : wait + (won ? 2000 : 1000)); // the fight goes first
+      soon.current = setTimeout(() => celebrate(big), tab !== 'today' ? 0 : wait + WIND_UP + (won || cleared ? 2000 : 1000)); // the fight goes first
       return;
     }
     if (cleared) {
-      setTimeout(() => sound('clear'), HIT_MS + 200);
-      AccessibilityInfo.announceForAccessibility?.(tr`Quest cleared: ${prize}.`); // to see it, look at the board and the heading
+      setTimeout(() => sound('clear'), WIND_UP + 480);
+      AccessibilityInfo.announceForAccessibility?.(tr`Quest cleared: ${prize}.`); // to see it, look at the stage and the heading
     }
     if (more.length) say({ title: more[0].title, text: words([more[0].text, ...told.slice(1)]).join(' ') });
     else if (habit && on !== today) say({ title: `+${gained} XP`, text: tr`For ${dateText(on)}.` });
@@ -308,6 +299,7 @@ function Tracker() {
     const had = countOn(habit, on);
     act.current = { habit, day: on };
     buzz('light');
+    if (on === today && n > had && n < (habit.goal ?? 1)) setBlow({ kind: 'touch', at: Date.now(), n: 0 });
     if (timer?.id === habit.id && timer.day === on) setTimer(null);
     change(habit.id, h => setCount(h, on, n));
     if (!n && had > stepOf(habit.goal ?? 1)) say({ title: tr`${habit.name} is back at 0`, undo: () => change(habit.id, h => setCount(h, on, had)) });
@@ -357,7 +349,7 @@ function Tracker() {
     rest(takeBreak(habits, from), from > today ? tr('Your break starts tomorrow') : tr('You’re on a break'), tr('Nothing costs HP, and your streaks wait until you end it.'));
   const stopBreak = () => rest(endBreak(habits, today), tr('Your break is over'), tr('Your habits count again from today.'));
 
-  // A new light colour repaints the whole app (see `paint`).
+  // A new colour repaints the whole app (see `paint`).
   const pickLed = (l: Led) => {
     paint(l);
     setLed(l);
@@ -386,7 +378,7 @@ function Tracker() {
   };
 
   const chooseHour = async (h: number | null) => {
-    if (h !== null && !(await mayNotify())) return say({ title: tr('Notifications are off'), text: tr('Allow them for this app in the phone’s settings.'), tone: C.hp });
+    if (h !== null && !(await mayNotify())) return say({ title: tr('Notifications are off'), text: tr('Allow them for this app in the phone’s settings.'), bad: true });
     const keep = (to: number | null) => {
       setHour(to);
       AsyncStorage.setItem(REMIND, to === null ? '' : String(to));
@@ -394,7 +386,7 @@ function Tracker() {
     keep(h);
     if (NATIVE || h === null || (await planReminders(habits, h))) return;
     keep(ringsAt());
-    say({ title: tr('Could not set the reminder'), text: tr('Check your internet and try again.'), tone: C.hp });
+    say({ title: tr('Could not set the reminder'), text: tr('Check your internet and try again.'), bad: true });
   };
   const chooseLang = async (l: Lang) => {
     await speak(l);
@@ -415,7 +407,7 @@ function Tracker() {
       AsyncStorage.setItem(BACKUP, today);
       say({ title: tr('Backup saved'), text: NATIVE ? undefined : tr`The file is called ${name}.` });
     } catch {
-      say({ title: tr('Could not save the backup'), text: tr('Nothing was lost. Try again.'), tone: C.hp });
+      say({ title: tr('Could not save the backup'), text: tr('Nothing was lost. Try again.'), bad: true });
     }
   };
   // Puts other habits and purchases in the place of these: a backup, or none at all.
@@ -437,7 +429,7 @@ function Tracker() {
   const importSave = (text: string) => {
     const next = parseSave(text, today), buys = parseBought(text);
     if (!next || !buys) {
-      say({ title: tr('That is not a backup'), text: tr('Use the file you saved here, or all of its text.'), tone: C.hp });
+      say({ title: tr('That is not a backup'), text: tr('Use the file you saved here, or all of its text.'), bad: true });
       return false;
     }
     replace(next, buys, tr`Loaded ${plural(next.length, 'habit')}`, tr('The backup replaced what was here.'));
@@ -451,43 +443,74 @@ function Tracker() {
     try {
       await saveFile(`my-week-${monday}.png`, await picture);
     } catch {
-      say({ title: tr('Could not make the picture'), text: tr('Nothing was lost. Try again.'), tone: C.hp });
+      say({ title: tr('Could not make the picture'), text: tr('Nothing was lost. Try again.'), bad: true });
     }
   };
-  const feedback = () => writeUs().catch(() => say({ title: tr('No mail app found'), text: tr('Write to contact@duulga.dev.'), tone: C.hp }));
+  const feedback = () => writeUs().catch(() => say({ title: tr('No mail app found'), text: tr('Write to contact@duulga.dev.'), bad: true }));
 
-  // A year of days for the board, from your first Monday while it still fits.
+  // A year of days for the page of Habits, from your first Monday while it still fits.
   const days = useMemo(() => {
     const first = mondayOf(earliest([today, ...habits.flatMap(h => [h.created, h.done[0] ?? today])])), oldest = addDays(mondayOf(today), -7 * (MAX_WEEKS - 1));
     const from = first > oldest ? first : oldest;
     return history(habits, from, daysBetween(from, today) + 1);
   }, [habits, today]);
 
-  const fighter = (g: Game): Fighter => ({
-    look: g.class ?? 'Novice', led: LED_INK[led], cape: g.rank === 'E' ? '' : RANK_INK[g.rank], hp: g.hp, max: g.max, xp: g.into / g.next, pet,
-  });
+  const you = (g: Game) => ({ look: g.class ?? 'Novice', cape: g.rank === 'E' ? '' : RANK_INK[g.rank], pet });
+  // You against the boss, as the game stands.
+  const fight = (g: Game): Scene => {
+    const { boss } = g, weak = `${tr('Weak to')} ${tr(STATS[boss.weak]).toLowerCase()}`;
+    return {
+      id: 'today', tall: 350, you: you(g), foe: boss.max ? { name: boss.name, hurt: 1 - boss.hp / boss.max, won: boss.won } : undefined,
+      bars: {
+        you: { name: g.class ? tr`Level ${g.level} ${tr(g.class)}` : tr`Level ${g.level}`, hp: g.hp, max: g.max, note: tr`${'#'} of ${g.max} HP` }, xp: g.into / g.next, combo: 0, word: tr('day combo'), clock: () => '',
+        foe: boss.max ? { name: tr(boss.name), hp: boss.hp, max: boss.max, note: boss.won ? tr('Next one on Monday') : `# HP. ${weak}` } : undefined,
+      },
+      words: () => (boss.max ? [] : [{ text: tr('No boss yet'), x: 376, y: 48, size: 17, wide: 150, align: 'right', color: '#ffffff' }, { text: tr('Next one on Monday'), x: 374, y: 65, size: 13, wide: 160, align: 'right', color: '#ffffff', plain: true }]),
+    };
+  };
   const shared = open?.sheet === 'week' ? open.monday : '', lastMonday = addDays(mondayOf(today), -7), hadLast = history(habits, lastMonday, 7).some(d => d.due);
   // This week, or last week's as long as this one has nothing to show.
   const shareWeek = () => setOpen({ sheet: 'week', monday: hadLast && !days.slice(-1 - weekday(today)).some(d => d.done) ? lastMonday : mondayOf(today) });
   const picture = useMemo(() => {
     if (!shared) return null;
     const week = weekOf(habits, bought, shared, today);
-    return poster({ ...week, view: { hero: fighter(week.game), boss: week.game.boss, hour: 19.5, fx: [] } });
+    return { ...week, scene: { ...fight(week.game), hot: week.perfect } };
   }, [shared, habits, bought, today, led, pet, tongue]);
 
   if (!loaded) return <View style={s.screen} />;
-  const fresh = !habits.length, lit = LED_INK[led], tone = RANK_INK[game.rank], { boss } = game;
-  const hero: Fighter = { ...fighter(game), was: xpWas };
-  const [show, label]: [Show, string] =
-    card ? [{ id: `card${cards.at}`, draw: t => moment({ ...card, hero, at: cards.at }, t), until: cards.at + MOMENT_MS }, card.title]
-    : fresh ? [{ id: 'title', draw: t => title(lit, t), until: 0 }, 'Life tracker']
-    : tab === 'habits' ? [{ id: 'year', draw: t => year(days, lit, t, probe), until: 0 }, tr`Your last ${plural(Math.ceil(days.length / 7), 'week')}, a light for every day`]
-    : tab === 'hero' ? [{ id: 'hero', draw: t => portrait(hero, game.level, game.rank, tone, t), until: 0 }, tr`${tr(hero.look)}, level ${game.level}, rank ${game.rank}`]
-    : tab === 'shop' ? [{ id: 'shop', draw: t => stall(hero, game.gold, t), until: 0 }, tr`The shop. You have ${game.gold} gold`]
-    : [
-      { id: 'today', draw: t => battle({ hero, boss, hour: new Date(t).getHours() + new Date(t).getMinutes() / 60, fx }, t), until: Math.max(0, ...fx.map(f => f.at)) + FX_MS },
-      tr`You have ${game.hp} of ${game.max} HP. ${!boss.max ? tr('No boss this week') : boss.won ? tr`The ${tr(boss.name)} is beaten` : tr`The ${tr(boss.name)} has ${boss.hp} of ${boss.max} HP`}`,
-    ];
+  const fresh = !habits.length, { boss } = game;
+  // Hours to midnight, like the clock of a round: gone once the day is won, or when nothing is due.
+  const clock = () => {
+    const now = new Date(), left = Math.ceil((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime()) / 60_000);
+    return game.left ? (left < 60 ? tr`${left} min` : tr`${Math.floor(left / 60)} h`) : '';
+  };
+  const plain = fight(game), ring: Scene = { ...plain, hot: game.questToday, blow, bars: { ...plain.bars!, clock, combo: game.combo } };
+  // Big words on the dark side of the page.
+  const beside = (top: string, text: string, color: string, under = ''): Scene['words'] => h => [
+    { text: top, x: 294, y: h * 0.27 - 12, size: 30, wide: 150, align: 'center', color: '#ffffff', edge: 9 },
+    { text, x: 282, y: h * 0.78 - 36, size: text.length > 2 ? 92 : h * 0.44, wide: 200, align: 'center', color, edge: 14, turn: -6 },
+    { text: under, x: 268, y: h * 0.94 - 42, size: 26, wide: 170, align: 'center', color: '#ffffff', edge: 9 },
+  ];
+  const [scene, label]: [Scene, string] =
+    card ? [{
+      id: `card${cards.at}`, tall: 330, you: you(game), hot: card.kind !== 'ko', torn: card.kind === 'ko', foe: card.kind === 'won' || card.kind === 'ko' ? ring.foe : undefined,
+      words: card.kind === 'won' || card.kind === 'ko' ? h => [{ text: card.word, x: 195, y: h - 60, size: 130, wide: 340, align: 'center', color: card.kind === 'ko' ? C.red : '#ffffff', edge: 20, turn: -8 }]
+        : beside(card.kind === 'level' ? tr('Level') : card.kind === 'rank' ? tr('Rank') : tr('Perfect'), card.word, card.kind === 'rank' ? card.tone : '#ffffff'),
+    }, card.title]
+    : fresh ? [{
+      id: 'title', tall: 350, you: { look: 'Warrior', cape: '', pet: '' }, foe: { name: 'Night Wolf', hurt: 0, won: false },
+      words: h => [{ text: 'Life', x: 18, y: h - 96, size: 62, color: '#ffffff', edge: 16, turn: -7 }, { text: 'tracker', x: 22, y: h - 42, size: 62, color: C.led, edge: 16, turn: -7 }],
+    }, 'Life tracker']
+    : tab === 'hero' ? [{ id: 'hero', tall: 262, you: you(game), lift: 46, words: beside(tr('Level'), String(game.level), '#ffffff', `${tr('Rank')} ${game.rank}`) }, tr`${tr(game.class ?? 'Novice')}, level ${game.level}, rank ${game.rank}`]
+    : tab === 'shop' ? [{
+      id: 'shop', tall: 262, lift: 46, foe: { name: 'owl', hurt: 0, won: false },
+      words: h => [{ text: String(game.gold), x: 16, y: h * 0.48, size: 74, wide: 158, color: '#000000' }, { text: tr('gold'), x: 18, y: h * 0.48 + 32, size: 28, wide: 140, color: '#000000' }],
+    }, tr`The shop. You have ${game.gold} gold`]
+    : [ring, tr`You have ${game.hp} of ${game.max} HP. ${!boss.max ? tr('No boss this week') : boss.won ? tr`The ${tr(boss.name)} is beaten` : tr`The ${tr(boss.name)} has ${boss.hp} of ${boss.max} HP`}`];
+  // How high the stage stands, and how much of it stays in sight when the page slides up over it.
+  const year = tab === 'habits' && !fresh && !card, large = card || fresh || tab === 'today';
+  const stage = Math.round(year ? Math.min(230, height * 0.3) : large ? Math.min(width, height * 0.45) : Math.min(width * 0.74, height * 0.34)), slope = Math.max(26, climb(width) + 6); // what the slanted edge of the page needs
+  const peek = year ? stage - slope - climb(width) : Math.round(stage * 0.42);
   const at = open && 'id' in open ? habits.findIndex(h => h.id === open.id) : -1, habit = habits[at];
   const close = () => setOpen(null), touring = tour && !fresh && !open && !report && !card;
 
@@ -496,17 +519,19 @@ function Tracker() {
       {/* While something covers the page, Android's screen reader has to stay out of it (iOS and the web know from the panel itself). */}
       <View ref={spot('root')} style={s.grow} importantForAccessibility={open || report || card ? 'no-hide-descendants' : 'auto'}>
         <View ref={spot('board')} style={[s.board, { paddingTop: insets.top }]} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'}>
-          <Board show={show} width={width} label={label} onTouch={tab === 'habits' && !fresh && !card ? (x, y) => setProbe(dayAt(days.length, x, y)) : undefined} />
+          {year ? <Year days={days} width={width} height={stage} probe={probe} onProbe={setProbe} /> : <Stage scene={scene} width={width} height={stage} label={label} />}
         </View>
-        <View style={s.grow} key={fresh ? 'start' : tab} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'}>
+        <View style={[s.grow, { marginTop: peek - stage }, card && s.away]} key={fresh ? 'start' : tab} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'}>
+          <Cover.Provider value={stage - peek - slope}>
           {fresh ? <Start onLang={chooseLang} hour={hour} onHour={chooseHour} onStart={start} onOwn={() => setOpen({ sheet: 'new' })} onLoad={() => setOpen({ sheet: 'settings', importing: true })} />
             : tab === 'today' ? <Today game={game} habits={habits} today={today} day={day || today} timer={timer} onDay={setDay} onCount={count} onSlip={slipOn} onLog={log} onTimer={id => setOpen({ sheet: 'timer', id })} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} onEndBreak={stopBreak} />
             : tab === 'habits' ? <Habits game={game} habits={habits} today={today} probe={days[probe] ?? null} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} onShare={NATIVE ? undefined : shareWeek} onBreak={startBreak} onEndBreak={stopBreak} />
             : tab === 'hero' ? <Hero game={game} onSettings={() => setOpen({ sheet: 'settings' })} />
             : <Shop game={game} bought={bought} led={led} pet={pet} onBuy={buy} onLed={pickLed} onPet={setPet} />}
+          </Cover.Provider>
         </View>
         {touring && <Tour onTab={openTab} onClose={endTour} />}
-        {!fresh && <TabBar tab={tab} onTab={openTab} width={width} bottom={insets.bottom} />}
+        {!fresh && <TabBar tab={tab} onTab={openTab} width={Math.min(width, WIDE)} bottom={insets.bottom} />}
       </View>
 
       {open?.sheet === 'habit' && habit && (
@@ -594,44 +619,33 @@ function Tracker() {
         <Week
           last={shared === lastMonday}
           onLast={hadLast ? last => setOpen({ sheet: 'week', monday: last ? lastMonday : mondayOf(today) }) : undefined}
-          picture={picture}
+          week={picture}
           onShare={made => sharePicture(shared, made)}
           onClose={close}
         />
       )}
-      {notes[0] && <Toast key={notes[0].id} note={notes[0]} top={(open || report ? insets.top : under) + 8} onClose={hush} />}
-      {card && <Card key={cards.at} title={card.title} gains={card.gains} lines={card.lines} tone={card.tone} top={under} onClose={() => setCards(c => ({ queue: c.queue.slice(1), at: Date.now() }))} />}
+      {notes[0] && <Toast key={notes[0].id} note={notes[0]} at={open || report ? { top: insets.top + 10 } : { bottom: insets.bottom + 74 }} onClose={hush} />}
+      {card && <Card key={cards.at} title={card.title} gains={card.gains} lines={card.lines} tone={card.tone} top={insets.top + stage - 26} onClose={() => setCards(c => ({ queue: c.queue.slice(1), at: Date.now() }))} />}
     </View>
   );
 }
 
-// The tabs, under a row of LEDs whose lit part slides to the one you are on.
+// The tabs; a white block slides to the one you are on.
 function TabBar({ tab, onTab, width, bottom }: { tab: Tab; onTab: (t: Tab) => void; width: number; bottom: number }) {
   const i = TABS.findIndex(t => t.key === tab), x = useRef(new Animated.Value(i)).current, cell = width / TABS.length;
+  const size = Math.min(15.5, (cell - 20) / (0.68 * Math.max(...TABS.map(t => t.label().length))));
   useEffect(() => {
-    Animated.timing(x, { toValue: i, duration: motion.calm ? 0 : 260, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
+    Animated.timing(x, { toValue: i, duration: motion.calm ? 0 : 200, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
   }, [i, x]);
-  const leds = (count: number, color: string) => (
-    <Svg width={(width * count) / 64} height={width / 64} viewBox={`0 0 ${count} 1`}>
-      <Path d={Array.from({ length: count }, (_, n) => `M${n + 0.5} .5h.01`).join('')} stroke={color} strokeWidth={0.7} strokeLinecap="round" />
-    </Svg>
-  );
   return (
     <View style={[s.tabs, { paddingBottom: bottom }]} accessibilityRole="tablist">
-      <View style={{ width }}>
-        {leds(64, C.line)}
-        <Animated.View style={[s.tabLight, { transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, cell] }) }] }]}>{leds(16, C.led)}</Animated.View>
-        <View style={s.tabRow}>
-          {TABS.map(t => {
-            const on = t.key === tab;
-            return (
-              <Press key={t.key} onPress={() => onTab(t.key)} style={s.tab} scale={0.92} accessibilityRole="tab" aria-selected={on} accessibilityLabel={t.label()}>
-                <LedIcon name={t.icon} color={on ? C.led : C.ink3} size={24} unlit={false} />
-                <Text style={[s.tabText, on && { color: C.ink }]}>{t.label()}</Text>
-              </Press>
-            );
-          })}
-        </View>
+      <View style={[s.tabRow, { width }]}>
+        <Animated.View style={[s.tabOn, { width: cell - 12, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [6, cell + 6] }) }, { skewX: '-12deg' }] }]} />
+        {TABS.map(t => (
+          <Press key={t.key} onPress={() => onTab(t.key)} style={s.tab} scale={0.92} accessibilityRole="tab" aria-selected={t.key === tab} accessibilityLabel={t.label()}>
+            <Text style={[s.tabText, { fontSize: size }, t.key === tab && { color: C.bg }]} numberOfLines={1}>{t.label()}</Text>
+          </Press>
+        ))}
       </View>
     </View>
   );
@@ -640,12 +654,13 @@ function TabBar({ tab, onTab, width, bottom }: { tab: Tab; onTab: (t: Tab) => vo
 const makeStyles = () => StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   grow: { flex: 1 },
+  away: { opacity: 0 },
   board: { alignItems: 'center', flexShrink: 1, overflow: 'hidden' }, // gives way to the tour in a low window
-  tabs: { alignItems: 'center', backgroundColor: C.bg },
-  tabLight: { position: 'absolute', top: 0, left: 0 },
+  tabs: { alignItems: 'center', backgroundColor: C.bg, borderTopWidth: 3, borderColor: C.ink },
   tabRow: { flexDirection: 'row' },
-  tab: { flex: 1, height: 60, alignItems: 'center', justifyContent: 'center', gap: 5 },
-  tabText: { fontFamily: F.semi, fontSize: 12.5, lineHeight: 15, color: C.ink3 },
+  tabOn: { position: 'absolute', top: 9, bottom: 9, left: 0, backgroundColor: C.ink },
+  tab: { flex: 1, height: 60, alignItems: 'center', justifyContent: 'center' },
+  tabText: { fontFamily: F.big, lineHeight: 22, color: C.ink2 },
 });
 let s = makeStyles();
 onPaint(() => (s = makeStyles()));

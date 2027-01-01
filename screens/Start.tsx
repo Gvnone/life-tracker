@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LedIcon } from '../board';
 import { type Lang, tr } from '../lang';
 import { canRemind, inTab } from '../phone';
-import { guess, local, type Preset, PRESETS } from '../presets';
-import { C, STAT_INK } from '../theme';
-import { Button, Field, Lamp, plural, Row, Screen, ts, WIDE } from '../ui';
+import { local, type Preset, PRESETS } from '../presets';
+import { C } from '../theme';
+import { Button, Field, plural, Screen, Slab, ts, WIDE } from '../ui';
 import { schedule } from './Habits';
 import { Languages, Reminder } from './Settings';
 
@@ -19,25 +18,29 @@ export function Start({ onLang, hour, onHour, onStart, onOwn, onLoad }: Props) {
       <Screen>
         <View style={s.lang}><Languages onLang={onLang} /></View>
         {inTab && (
-          <View style={[s.home, { borderColor: C.led }]}>
+          <View style={[s.home, { borderColor: C.red }]}>
             <Field label={tr('Put this on your Home Screen first')} hint={tr('Tap Share (on Android, the browser’s menu), then Add to Home Screen, and start there. On an iPhone, what you tick on this page doesn’t move along.')}>{null}</Field>
           </View>
         )}
         <Text style={ts.title} accessibilityRole="header">{tr('Pick your first habits')}</Text>
-        <Text style={ts.body}>{tr('Every one you tick earns XP and hits the boss of the week. Two or three is a good start.')}</Text>
+        <Text style={ts.body}>{tr('Every one you do hits the boss of the week. Start with two or three, and hit hard.')}</Text>
         <View style={s.list}>
           {PRESETS.map(p => {
-            const { icon, stat } = guess(p.name), on = picked.includes(p.name), { name, unit } = local(p);
+            const on = picked.includes(p.name), { name, unit } = local(p);
             const flip = () => setPicked(on ? picked.filter(n => n !== p.name) : [...picked, p.name]);
             return (
-              <Row
+              <Slab
                 key={p.name}
-                art={<LedIcon name={icon} color={STAT_INK[stat]} size={38} dim={on ? 1 : 0.5} unlit={false} />}
                 title={name}
                 text={`${p.goal ? `${p.goal} ${unit}, ` : ''}${p.goal ? schedule(p).toLowerCase() : schedule(p)}`}
+                k={0}
+                on={on}
+                late={false}
+                low
+                right={tr('Pick')}
+                role="checkbox"
                 onPress={flip}
-                label={on ? tr`Drop ${name}` : tr`Pick ${name}`}
-                right={<Lamp on={on} label={name} onPress={flip} />}
+                label={name}
               />
             );
           })}
@@ -57,8 +60,8 @@ export function Start({ onLang, hour, onHour, onStart, onOwn, onLoad }: Props) {
 
 const s = StyleSheet.create({
   lang: { marginBottom: 24 },
-  home: { marginBottom: 28, paddingLeft: 14, borderLeftWidth: 2 },
+  home: { marginBottom: 28, paddingLeft: 14, borderLeftWidth: 5 },
   list: { marginTop: 12 },
   more: { marginTop: 28, gap: 28 },
-  foot: { width: '100%', maxWidth: WIDE, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 12, backgroundColor: C.bg, borderTopWidth: 1, borderColor: C.line },
+  foot: { width: '100%', maxWidth: WIDE, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 12, backgroundColor: C.bg, borderTopWidth: 3, borderColor: C.ink },
 });

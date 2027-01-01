@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { LedIcon } from '../board';
+import { Pic } from '../dots';
 import { beats, exercises, type Habit, isKg, isReps, type Lift, liftText, topSet } from '../habits';
 import { dateText, tr } from '../lang';
 import { guess, LIFTS } from '../presets';
-import { C, F, onPaint, STAT_INK } from '../theme';
+import { C, F, onPaint } from '../theme';
 import { Button, Chip, Field, plural, RoundButton, Sheet, ts } from '../ui';
 
 const same = (a: string) => (b: string) => a.toLowerCase() === b.toLowerCase();
@@ -25,7 +25,7 @@ export function Workout({ habit: h, day, today, onSets, onDone, onClose }: Props
     setOwn('');
   };
   return (
-    <Sheet title={h.name} onClose={onClose} left={<LedIcon name={h.icon ?? guess(h.name).icon} color={STAT_INK[h.stat]} size={40} unlit={false} />}>
+    <Sheet title={h.name} onClose={onClose} left={<Pic name={h.icon ?? guess(h.name).icon} size={40} />}>
       {close => (
         <View style={s.form}>
           <Text style={ts.body}>{day === today ? tr('Add each set when you have done it. It is saved right away.') : tr`What you did on ${dateText(day)}.`}</Text>
@@ -124,7 +124,7 @@ const makeStyles = () => StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
   record: { fontFamily: F.bold, fontSize: 14, color: C.led },
   set: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
-  no: { width: 16, fontFamily: F.dot, fontSize: 19, color: C.ink3 },
+  no: { width: 16, fontFamily: F.big, fontSize: 17, color: C.ink3 },
   amount: { width: 68, minWidth: 0, flexShrink: 1, height: 48, paddingHorizontal: 4, textAlign: 'center' },
   unit: { flexShrink: 0 },
   add: { height: 46, marginTop: 12 },

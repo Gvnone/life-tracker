@@ -75,7 +75,7 @@ const BUZZ = {
 };
 export const buzz = (how: keyof typeof BUZZ) => void (NATIVE && BUZZ[how]().catch(() => {}));
 
-// Short 8-bit sounds, made by assets/sfx/make.mjs. They mix with music, and stay quiet when the phone is on silent.
+// Short, hard sounds, made by assets/sfx/make.mjs. They mix with music, and stay quiet when the phone is on silent.
 const SFX = {
   tick1: require('./assets/sfx/tick1.wav'), tick2: require('./assets/sfx/tick2.wav'), tick3: require('./assets/sfx/tick3.wav'),
   tick4: require('./assets/sfx/tick4.wav'), tick5: require('./assets/sfx/tick5.wav'), tick6: require('./assets/sfx/tick6.wav'),

@@ -1,9 +1,10 @@
 // Run with `npm test` (Node runs TypeScript directly).
-import { at, BIG, BOSS_ART, HERO_ART, ICONS, ITEM_ART, PET_ART, TINY, widthOf } from './art.ts';
+import { ICONS, ITEM_ART } from './art.ts';
 import {
   addDays, BADGES, BOSSES, breakDays, breakFrom, canBreak, CLASSES, countOn, create, edit, endBreak, EVERY_DAY, history, isDue, isPaused, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PETS, play, rankOf, rate, recap, reminders,
   exercises, finish, liftText, resume, setCount, setDays, setLifts, settle, slip, span, statLevel, STAT_KEYS, stepOf, takeBreak, ticksFor, timeLeft, timeUp, todayKey, toggle, weekOf, type Buy, type Habit,
 } from './habits.ts';
+import { FOES, FRIENDS, sample, YOU } from './ink.ts';
 import { minutesIn, PRESETS } from './presets.ts';
 
 const eq = (got: unknown, want: unknown) => {
@@ -231,6 +232,8 @@ const gap = habit(['2026-12-14', '2026-12-15'], mon), early: Buy[] = [{ item: 't
 const hit = play([gap], '2026-12-17'), rest = play([gap], '2026-12-17', early); // the 16th was missed
 eq([hit.hp, hit.damage, hit.used, hit.tokens, hit.yesterday], [90, 10, 0, 0, { missed: 1, hurt: 10, ko: false, rested: false }]);
 eq([rest.hp, rest.damage, rest.used, rest.tokens, [...rest.rested], rest.yesterday], [100, 0, 1, 0, ['2026-12-16'], { missed: 1, hurt: 0, ko: false, rested: true }]);
+// The combo counts cleared days in a row: a missed day ends it, a rest token saves it, and today only adds to it once it is cleared.
+eq([hit.combo, rest.combo, play([toggle(gap, '2026-12-17')], '2026-12-17', early).combo, play([gap], '2026-12-16').combo, off.combo, play([], mon).combo], [0, 2, 3, 2, 3, 0]);
 eq([one(gap, '2026-12-17').streak, one(gap, '2026-12-17', early).streak, one(gap, '2026-12-17', early).worth], [0, 2, 12]);
 const late = play([gap], '2026-12-17', [{ item: 'token', day: '2026-12-17' }]); // bought after the miss: kept for tonight
 eq([late.hp, late.used, late.tokens, late.danger, late.left], [90, 0, 1, 0, 1]);
@@ -307,14 +310,13 @@ eq(edit(sit, { name: 'Sit', stat: 'WIS', days: EVERY_DAY }, '2026-12-16').minute
 eq(['Meditate 10 minutes', 'Study for an hour', 'Half an hour of piano', 'Run 30min', '1.5 hours of code', 'Read 10 pages', 'A mindful walk', 'Walk 5 miles', 'Sleep 20 hours'].map(minutesIn), [10, 60, 30, 30, 90, undefined, undefined, undefined, undefined]);
 eq(PRESETS.filter(p => p.minutes !== minutesIn(p.name)), []);
 
-// The LED pictures: everything has one, their rows are equally long and every letter has a colour.
-const art = { ...BOSS_ART, ...HERO_ART, ...PET_ART, ...ITEM_ART };
-eq([...BOSSES.map(x => x.name), 'Novice', ...Object.values(CLASSES), ...PETS, 'potion', 'token', 'scroll', 'bomb'].filter(x => !Object.hasOwn(art, x)), []);
-eq(Object.entries(art).filter(([, p]) => p.rows.some(r => r.length !== p.rows[0].length || [...r].some(c => c !== '.' && !(c in p.ink)))).map(([n]) => n), []);
-eq(BOSSES.filter(x => widthOf(BOSS_ART[x.name]) !== 22 || BOSS_ART[x.name].rows.length !== 20), []);
-eq([at(BOSS_ART['Stone Golem'], 0, 9), at(BOSS_ART['Stone Golem'], 21, 9)].map(c => c === at(BOSS_ART['Stone Golem'], 0, 9)), [true, true]); // mirrored
+// Everything has a picture, and each one is drawn: dots in the middle of the page, and eyes to see in the dark.
+const figures = { ...FOES, ...YOU, ...FRIENDS };
+eq([...BOSSES.map(x => x.name), 'owl', 'Novice', ...Object.values(CLASSES), ...PETS].filter(x => !Object.hasOwn(figures, x)), []);
+eq(Object.entries(figures).filter(([, f]) => f.some(part => part.at.length < 3 || part.at.some(([x, y]) => !Number.isFinite(x + y))) || sample(f, 40).length < 200 || !sample(f, 40).some(d => d.part === 'eye')).map(([n]) => n), []);
+eq(['potion', 'token', 'scroll', 'bomb'].filter(x => !Object.hasOwn(ITEM_ART, x)), []);
+eq(Object.entries(ITEM_ART).filter(([, p]) => p.rows.some(r => r.length !== p.rows[0].length || [...r].some(c => c !== '.' && !(c in p.ink)))).map(([n]) => n), []);
 eq(Object.entries(ICONS).filter(([, s]) => !/^([.#]{11}\s+){10}[.#]{11}$/.test(s.trim())).map(([n]) => n), []); // 11 by 11
-eq([Object.entries(TINY).filter(([, g]) => !/^([0-7]{5}|[0-7]{10})$/.test(g)), Object.entries(BIG).filter(([, g]) => !/^[0-7]{14}$/.test(g))], [[], []]);
 
 // Making and changing a habit: a done day stays done, a new goal only moves today, and the past keeps its days off.
 const wed = '2026-12-16', draft = { name: 'Water', stat: 'VIT' as const, icon: 'drop', days: [0, 1, 2, 3, 4, 5, 6] };

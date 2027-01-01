@@ -242,7 +242,7 @@ export const QUEST_GOLD = 10;
 export const POTION_HP = 50;
 export const BOMB_HIT = 50;
 export const MAX_TOKENS = 2; // the most rest tokens you can hold
-export const LEDS = ['amber', 'green', 'ice', 'rose', 'violet'] as const; // LED colours for the app; amber is free
+export const LEDS = ['amber', 'green', 'ice', 'rose', 'violet'] as const; // colours for what is done; amber is free
 export const PETS = ['slime', 'cat', 'owl', 'dragon'] as const;
 export const PRICES = {
   potion: 30, token: 60, scroll: 40, bomb: 40, green: 150, ice: 150, rose: 150, violet: 150, slime: 200, cat: 250, owl: 300, dragon: 500,
@@ -281,7 +281,7 @@ export function play(habits: Habit[], today: string, bought: Buy[] = []) {
   const stats = { STR: 0, AGI: 0, VIT: 0, INT: 0, WIS: 0 } satisfies Record<Stat, number>;
   const beaten: Record<string, number> = {}, rested = new Set<string>();
   let xp = 0, earned = 0, hp = BASE_HP, max = BASE_HP, quests = 0, perfect = 0, bosses = 0, knockouts = 0, fined = 0, damage = 0, danger = 0;
-  let tokens = 0, used = 0, scroll = false, dodged = 0, questDays = 0, clean = false, calm = 0, safe = 0;
+  let tokens = 0, used = 0, scroll = false, dodged = 0, questDays = 0, clean = false, calm = 0, safe = 0, combo = 0;
   let boss = arrive(habits, start), bonus = bonuses(stats, 1);
   let yesterday: { missed: number; hurt: number; ko: boolean; rested: boolean } | null = null;
 
@@ -328,6 +328,7 @@ export function play(habits: Habit[], today: string, bought: Buy[] = []) {
     if (due.length) questDays++;
     if (due.length && !missed) {
       quests++;
+      combo++;
       xp += QUEST_XP;
       earned += plus(QUEST_GOLD, bonus.WIS);
       hp = Math.min(max, hp + HEAL_HP);
@@ -351,6 +352,7 @@ export function play(habits: Habit[], today: string, bought: Buy[] = []) {
       used++;
       rested.add(day);
     } else if (missed) {
+      combo = 0;
       dodged += missed * MISS_HP - pain;
       damage += hurt = pain;
       if ((hp -= pain) <= 0) {
@@ -374,7 +376,7 @@ export function play(habits: Habit[], today: string, bought: Buy[] = []) {
   const progress: Score = { ticks, best, quests, perfect, bosses, kinds: Object.keys(beaten).length, level, trained, spent, safe };
   return {
     xp, level, into, next, rank: rankOf(level), stats, bonus, tomorrow: bonuses(stats, level), top, class: level >= CLASS_LEVEL ? CLASSES[top] : null,
-    quests, perfect, ticks, bosses, beaten, reward: { xp: QUEST_XP, gold: plus(QUEST_GOLD, bonus.WIS), hp: HEAL_HP, week: plus(PERFECT.gold, bonus.WIS) }, badges: BADGES.map(b => Math.min(b.goal, b.now(progress))),
+    quests, combo, perfect, ticks, bosses, beaten, reward: { xp: QUEST_XP, gold: plus(QUEST_GOLD, bonus.WIS), hp: HEAL_HP, week: plus(PERFECT.gold, bonus.WIS) }, badges: BADGES.map(b => Math.min(b.goal, b.now(progress))),
     titles: BADGES.filter(b => b.now(progress) >= b.goal).map(b => b.name),
     left: dueToday.filter(h => !h.done.includes(today)).length, questToday: dueToday.length > 0 && dueToday.every(h => h.done.includes(today)),
     restToday: habits.length > 0 && !dueToday.length,

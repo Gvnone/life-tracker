@@ -2,13 +2,12 @@ import { StyleSheet, Text, View } from 'react-native';
 import { addDays, type Game, type Habit, history, type Recap, STATS } from '../habits';
 import { dateText, tr } from '../lang';
 import { C } from '../theme';
-import { Button, Field, list, plural, Sheet, Stack, ts } from '../ui';
+import { Button, Field, list, Meter, plural, Sheet, ts } from '../ui';
 
 // What happened while the app was closed: last week, or everything since your last visit.
 type Props = { r: Recap; game: Game; habits: Habit[]; onBreak?: () => void; onBackup?: () => void; onShare?: () => void; onClose: () => void };
 export function Report({ r, game, habits, onBreak, onBackup, onShare, onClose }: Props) {
   const shown = Math.min(r.days, 7), days = history(habits, addDays(r.from, r.days - shown), shown), { boss } = game;
-  const tall = Math.min(70, 10 * Math.max(2, ...days.map(d => d.due)));
   const times = r.knockouts === 1 ? tr('once') : plural(r.knockouts, 'time'), quests = plural(r.due, 'quest'), xp = `${r.xp.toLocaleString('en-GB')} XP`;
   const cost = r.knockouts ? (r.fined ? tr`You were knocked out ${times}, which cost ${r.fined} XP.` : tr`You were knocked out ${times}.`) : r.damage ? tr`You lost ${r.damage} HP to what was left undone.` : '';
   const lines = [
@@ -25,13 +24,13 @@ export function Report({ r, game, habits, onBreak, onBackup, onShare, onClose }:
           <View style={s.days}>
             {days.map(d => (
               <View key={d.day} style={s.day} accessible accessibilityLabel={`${dateText(d.day)}: ${d.due ? tr`${d.done} of ${d.due} done` : tr('nothing due')}`}>
-                <Stack due={d.due} done={d.done} height={tall} />
+                <Meter due={d.due} done={d.done} width={30} height={60} />
                 <Text style={ts.small}>{dateText(d.day, { weekday: 'short' })}</Text>
               </View>
             ))}
           </View>
           <View style={s.lines}>
-            {lines.map(l => <Text key={l} style={[ts.body, { color: l === cost ? C.hp : C.ink }]}>{l}</Text>)}
+            {lines.map(l => <Text key={l} style={[ts.body, { color: l === cost ? C.red : C.ink }]}>{l}</Text>)}
             {boss.max > 0 && !boss.won && <Text style={ts.body}>{tr`This week you face the ${tr(boss.name)}, weak to ${tr(STATS[boss.weak]).toLowerCase()}.`}</Text>}
           </View>
           {onBreak && (

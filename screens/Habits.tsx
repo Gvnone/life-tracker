@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { LedIcon } from '../board';
+import { type GestureResponderEvent, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path, Text as SvgText } from 'react-native-svg';
 import { addDays, breakDays, breakFrom, canBreak, type Game, type Habit, history, isPaused, rate, type Tally, weekday } from '../habits';
-import { dateText, DAY_NAMES, dayName, tr } from '../lang';
-import { guess } from '../presets';
-import { C, F, onPaint, STAT_INK } from '../theme';
-import { Button, Chip, Field, Head, plural, Row, Screen, spot, spots, Stack, ts } from '../ui';
+import { dateText, DAY_NAMES, dayName, lang, tr } from '../lang';
+import { RED } from '../ink';
+import { C, F, onPaint } from '../theme';
+import { Button, Chip, climb, Field, Head, Meter, plural, Screen, Slab, spot, spots, ts } from '../ui';
 
 export const schedule = (h: Pick<Habit, 'days' | 'times'> & { stop?: unknown }) =>
   h.stop ? tr('Counts by itself')
@@ -18,9 +18,52 @@ export const schedule = (h: Pick<Habit, 'days' | 'times'> & { stop?: unknown }) 
 // How long it has been going well.
 export const running = (h: Habit, days: number) => (h.stop ? tr`${plural(days, 'day')} clean` : tr`${days}-day streak`);
 
+// All your days in ink on white paper, a column a week and Monday on top: the more of a day was done, the larger its dot, and a red one
+// for nothing. The first weeks are drawn large; the more there are the smaller they get, down to a year.
+export const MAX_WEEKS = 53;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export function Year({ days, width, height, probe, onProbe }: { days: Tally[]; width: number; height: number; probe: number; onProbe: (i: number) => void }) {
+  const room = Math.min(width - 28, 760), weeks = Math.max(8, Math.ceil(days.length / 7)), across = Math.min(40, room / weeks), down = (height - 36 - Math.max(26, climb(width) + 6) - climb(width)) / 7, x0 = (width - across * weeks) / 2, y0 = 34, most = Math.min(across, down) * 0.94;
+  const at = (i: number) => ({ x: x0 + across * (Math.floor(i / 7) + 0.5), y: y0 + down * ((i % 7) + 0.5) }), sizes = new Map<string, string>();
+  const add = (key: string, i: number) => sizes.set(key, `${sizes.get(key) ?? ''}M${at(i).x} ${at(i).y}h.01`);
+  days.forEach((d, i) => add(!d.due ? '#b4b4bc 0.16' : d.done ? `#000000 ${Math.round(10 * Math.sqrt(d.done / d.due)) / 10}` : i === days.length - 1 ? '#b4b4bc 0.42' : `${RED} 0.42`, i)); // today isn't lost yet
+  const ring = (i: number, color: string) => <Path d={`M${at(i).x} ${at(i).y}m${-most * 0.62} 0a${most * 0.62} ${most * 0.62} 0 1 0 ${most * 1.24} 0a${most * 0.62} ${most * 0.62} 0 1 0 ${-most * 1.24} 0`} fill="none" stroke={color} strokeWidth={2.5} />;
+  const names = Array.from({ length: weeks }, (_, w) => {
+    const [, m, date] = days.length ? addDays(days[0].day, 7 * w).split('-').map(Number) : [0, 0, 9]; // the name stands over a month's first full week
+    return date <= 7 && { w, text: lang === 'mn' ? String(m) : across > 11 ? MONTHS[m - 1] : MONTHS[m - 1][0] };
+  }).filter(n => !!n);
+  const touch = (e: GestureResponderEvent) => {
+    const i = 7 * Math.floor((e.nativeEvent.locationX - x0) / across) + Math.floor((e.nativeEvent.locationY - y0) / down), row = Math.floor((e.nativeEvent.locationY - y0) / down);
+    onProbe(i >= 0 && i < days.length && row >= 0 && row < 7 ? i : -1);
+  };
+  return (
+    <View
+      style={{ width, height, backgroundColor: C.ink }}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={tr`Your last ${plural(Math.ceil(days.length / 7), 'week')}, a dot for every day`}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderTerminationRequest={() => false}
+      onResponderGrant={touch}
+      onResponderMove={touch}
+    >
+      {/* Touches pass through the drawing, so their position is always measured from the page itself. */}
+      <View pointerEvents="none">
+        <Svg width={width} height={height}>
+          {names.map(({ w, text }) => <SvgText key={w} x={x0 + across * w} y={24} fontFamily={F.big} fontSize={13} fill="#000000">{text}</SvgText>)}
+          {[...sizes].map(([key, d]) => <Path key={key} d={d} stroke={key.split(' ')[0]} strokeWidth={most * Number(key.split(' ')[1])} strokeLinecap="round" />)}
+          {days.length > 0 && ring(days.length - 1, '#000000')}
+          {probe >= 0 && probe < days.length && ring(probe, RED)}
+        </Svg>
+      </View>
+    </View>
+  );
+}
+
 type Props = { game: Game; habits: Habit[]; today: string; probe: Tally | null; onOpen: (id: string) => void; onAdd: () => void; onShare?: () => void; onBreak: (from: string) => void; onEndBreak: () => void };
 
-// How it is going: your days on the board, the last month, the days of the week, and every habit.
+// How it is going: the last month, the days of the week, and every habit.
 export function Habits({ game, habits, today, probe, onOpen, onAdd, onShare, onBreak, onEndBreak }: Props) {
   const [asking, setAsking] = useState(false), free = breakDays(habits, today, game.boss.won);
   const ended = history(habits, addDays(today, -84), 84), month = rate(ended.slice(-30)), before = rate(ended.slice(-60, -30));
@@ -35,7 +78,7 @@ export function Habits({ game, habits, today, probe, onOpen, onAdd, onShare, onB
   return (
     <Screen>
       <Text style={[ts.body, s.center]}>
-        {probe ? `${dateText(probe.day)}: ${probe.due ? tr`${probe.done} of ${probe.due} done` : tr('nothing due')}` : tr('A light for every day. Touch one to look back.')}
+        {probe ? `${dateText(probe.day)}: ${probe.due ? tr`${probe.done} of ${probe.due} done` : tr('nothing due')}` : tr('A dot for every day. Touch one to look back.')}
       </Text>
 
       {month !== null && (
@@ -60,7 +103,7 @@ export function Habits({ game, habits, today, probe, onOpen, onAdd, onShare, onB
           <View style={s.week}>
             {week.map(d => (
               <View key={d.name} style={s.weekday} accessible accessibilityLabel={`${d.name}: ${d.share === null ? tr('nothing due') : `${d.share}%`}`}>
-                <Stack due={d.share === null ? 0 : 10} done={Math.round((d.share ?? 0) / 10)} height={100} />
+                <Meter due={d.share === null ? 0 : 100} done={d.share ?? 0} width={30} height={100} />
                 <Text style={ts.small}>{d.short}</Text>
               </View>
             ))}
@@ -117,11 +160,13 @@ function Line({ habit: h, game, today, onOpen }: { habit: Habit; game: Game; tod
   const month = h.finished ? null : rate(history([h], addDays(today, -30), 30)), { streak } = game.of[h.id], days = h.done.length;
   const text = h.finished ? (h.stop ? running(h, days) : tr`Done ${plural(days, 'time')}`) : `${schedule(h)}${streak > 1 ? `, ${running(h, streak)}` : ''}`;
   return (
-    <Row
-      art={<LedIcon name={h.icon ?? guess(h.name).icon} color={STAT_INK[h.stat]} size={38} dim={isPaused(h, today) ? 0.35 : 1} unlit={false} />}
+    <Slab
       title={h.name}
       text={text}
-      right={<Text style={ts.number}>{month === null ? '' : `${month}%`}</Text>}
+      k={(month ?? 0) / 100}
+      low
+      quiet={isPaused(h, today)}
+      right={month === null ? '' : `${month}%`}
       onPress={onOpen}
       label={`${h.name}. ${text}. ${month === null ? '' : `${tr`${month}% in the last 30 days.`} `}${tr('Open')}`}
     />
@@ -132,7 +177,7 @@ const makeStyles = () => StyleSheet.create({
   grow: { flex: 1 },
   center: { textAlign: 'center' },
   month: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 22 },
-  big: { fontFamily: F.dot, fontSize: 60, lineHeight: 64, letterSpacing: -2, color: C.led },
+  big: { fontFamily: F.big, fontSize: 60, lineHeight: 68, letterSpacing: -2, color: C.ink },
   week: { flexDirection: 'row', marginBottom: 14 },
   weekday: { flex: 1, alignItems: 'center', gap: 8 },
   add: { marginTop: 18 },
