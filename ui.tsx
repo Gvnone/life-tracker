@@ -336,7 +336,9 @@ export function Toast({ note, at, onClose }: { note: Note; at: ViewStyle; onClos
     <View style={[s.toastWrap, at]} pointerEvents="box-none">
       <Animated.View style={[s.toast, { transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [-420, 0] }) }] }]} aria-live="polite">
         <View style={[s.lean, s.solid, note.bad && s.danger]} />
-        <View style={s.grow}>
+        {/* It can lie over a button of a sheet, so a tap puts it away. */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} tabIndex={-1} />
+        <View style={s.grow} pointerEvents="none">
           <Text style={[s.toastTitle, note.bad && { color: C.ink }]}>{note.title}</Text>
           {!!note.text && <Text style={[s.toastText, note.bad && { color: C.ink }]}>{note.text}</Text>}
         </View>
