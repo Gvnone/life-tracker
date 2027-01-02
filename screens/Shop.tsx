@@ -1,6 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { ITEM_ART } from '../art';
-import { Dots, Friend } from '../dots';
+import { Badge, Friend } from '../pics';
 import { BOMB_HIT, type Buy, type Game, type Item, LEDS, MAX_TOKENS, PETS, POTION_HP, PRICES } from '../habits';
 import { tr } from '../lang';
 import { C, F, type Led, LED_INK, onPaint } from '../theme';
@@ -8,11 +7,11 @@ import { cap, Chip, Head, Press, Price, Row, Screen, spot, ts } from '../ui';
 
 export type Pet = (typeof PETS)[number];
 // What each thing does, and why you can't use it right now if that is so.
-const ITEMS: { item: Item; name: () => string; says: (g: Game) => string; stop: (g: Game) => string | false }[] = [
-  { item: 'potion', name: () => tr('Potion'), says: () => tr`Heals ${POTION_HP} HP right away`, stop: g => g.hp >= g.max && tr('Your HP is full') },
-  { item: 'token', name: () => tr('Rest token'), says: g => `${tr('Covers one missed day')}${g.tokens ? `\n${tr`You hold ${g.tokens}`}` : ''}`, stop: g => g.tokens >= MAX_TOKENS && tr`You hold ${MAX_TOKENS}, the most you can carry` },
-  { item: 'scroll', name: () => tr('XP scroll'), says: () => tr('Double XP for today'), stop: g => g.scroll && tr('Today’s habits give double XP') },
-  { item: 'bomb', name: () => tr('Bomb'), says: () => tr`Takes ${BOMB_HIT} HP off the boss`, stop: g => (!g.boss.max ? tr('There is no boss this week') : g.boss.won && tr('The boss is already beaten')) },
+const ITEMS: { item: Item; icon: string; color: string; name: () => string; says: (g: Game) => string; stop: (g: Game) => string | false }[] = [
+  { item: 'potion', icon: 'flask', color: '#ff7f95', name: () => tr('Potion'), says: () => tr`Heals ${POTION_HP} HP right away`, stop: g => g.hp >= g.max && tr('Your HP is full') },
+  { item: 'token', icon: 'shield-checkmark', color: '#5ee0a0', name: () => tr('Rest token'), says: g => `${tr('Covers one missed day')}${g.tokens ? `\n${tr`You hold ${g.tokens}`}` : ''}`, stop: g => g.tokens >= MAX_TOKENS && tr`You hold ${MAX_TOKENS}, the most you can carry` },
+  { item: 'scroll', icon: 'flash', color: '#ffd24a', name: () => tr('XP scroll'), says: () => tr('Double XP for today'), stop: g => g.scroll && tr('Today’s habits give double XP') },
+  { item: 'bomb', icon: 'flame', color: '#ff8c5a', name: () => tr('Bomb'), says: () => tr`Takes ${BOMB_HIT} HP off the boss`, stop: g => (!g.boss.max ? tr('There is no boss this week') : g.boss.won && tr('The boss is already beaten')) },
 ];
 const petSays = (p: Pet) => ({ slime: tr('Bounces along'), cat: tr('Goes where it likes'), owl: tr('Stays up with you'), dragon: tr('Still small') })[p];
 
@@ -35,7 +34,7 @@ export function Shop({ game, bought, led, pet, onBuy, onLed, onPet }: Props) {
 
       <View ref={spot('items')} style={s.list}>
         {ITEMS.map(i => (
-          <Row key={i.item} art={<Dots art={ITEM_ART[i.item]} height={40} />} title={i.name()} text={i.stop(game) || i.says(game)} right={price(i.item, i.name(), i.stop(game))} />
+          <Row key={i.item} art={<Badge name={i.icon} color={i.color} />} title={i.name()} text={i.stop(game) || i.says(game)} right={price(i.item, i.name(), i.stop(game))} />
         ))}
       </View>
 
@@ -84,7 +83,7 @@ const makeStyles = () => StyleSheet.create({
   list: { marginTop: 10 },
   leds: { flexDirection: 'row', marginTop: 8 },
   led: { flex: 1, alignItems: 'center', gap: 3, paddingVertical: 6 },
-  bulb: { width: 42, height: 50, marginBottom: 8, borderWidth: 4, borderColor: C.bg, transform: [{ skewX: '-12deg' }] },
+  bulb: { width: 46, height: 46, borderRadius: 23, marginBottom: 6, borderWidth: 4, borderColor: C.bg },
   bulbOn: { borderColor: C.ink },
   name: { fontFamily: F.big, fontSize: 13, lineHeight: 18, color: C.ink },
   gold: { fontFamily: F.bold, color: C.ink },

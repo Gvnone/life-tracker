@@ -59,13 +59,11 @@ export const MN: Record<string, string> = {
   'Level': 'Түвшин',
   'Rank': 'Зэрэг',
   'Clear!': 'Боллоо!',
-  'Hit': 'Цохих',
-  'Log|workout': 'Бичих',
   'Perfect': 'Төгс',
   'day combo': 'өдөр дараалан',
   '{0} h': '{0} цаг',
   'My week': 'Миний 7 хоног',
-  'Your last {0}, a dot for every day': 'Сүүлийн {0}, өдөр бүр нэг цэг',
+  'Your last {0}, a flower for every full day': 'Сүүлийн {0}, бүтэн биелүүлсэн өдөр бүр нэг цэцэг',
   '{0}, level {1}, rank {2}': '{0}, {1}-р түвшин, {2} зэрэг',
   'The shop. You have {0} gold': 'Дэлгүүр. Танд {0} алт байна',
   'You have {0} of {1} HP. {2}': 'Таны HP: {0}/{1}. {2}',
@@ -149,7 +147,6 @@ export const MN: Record<string, string> = {
   'Pick your first habits': 'Эхний дадлуудаа сонгоорой',
   'Every one you do hits the boss of the week. Start with two or three, and hit hard.':
     'Хийсэн дадал бүр долоо хоногийн боссыг цохино. Хоёр гурваар эхэлж, хүчтэй цохиорой.',
-  'Pick': 'Сонгох',
   'Load a backup': 'Нөөц хуулбар ачаалах',
   'Start with {0}': 'Эхлэх ({0})',
   'Write my own habit': 'Өөрөө дадал бичих',
@@ -419,7 +416,7 @@ export const MN: Record<string, string> = {
   'Take the tick back': 'Тэмдэглэгээг буцаах',
 
   // Habits
-  'A dot for every day. Touch one to look back.': 'Өдөр бүр нэг цэг. Хүрээд эргэн хараарай.',
+  'A flower for every day you finished. Touch one to look back.': 'Бүгдийг нь биелүүлсэн өдөр бүр нэг цэцэг. Хүрээд эргэн хараарай.',
   'of what was due in the last 30 days got done.': 'Сүүлийн 30 өдрийн биелэлт.',
   'That’s up from {0}% in the 30 days before.': 'Түүний өмнөх 30 өдөрт {0}% байсан тул өссөн байна.',
   'That’s down from {0}% in the 30 days before.': 'Түүний өмнөх 30 өдөрт {0}% байсан тул буурсан байна.',
@@ -560,11 +557,11 @@ export const MN: Record<string, string> = {
   'Next': 'Дараах',
   'Start|tour': 'Эхэлье',
   'You against the boss': 'Та боссын эсрэг',
-  'Every habit you do is a blow. A new boss comes every Monday; beat it before the next one for XP and gold. Habits that train the stat it is weak to hit twice as hard. The large number counts the days you won in a row.':
-    'Хийсэн дадал бүр нэг цохилт болно. Даваа гараг бүр шинэ босс ирнэ; дараагийнх нь ирэхээс өмнө ялбал XP, алт авна. Боссын сул талыг хөгжүүлдэг дадал хоёр дахин хүчтэй цохино. Том тоо нь хэдэн өдөр дараалан ялсныг харуулна.',
+  'Every habit you do is a blow. A new boss comes every Monday; beat it before the next one for XP and gold. Habits that train the stat it is weak to hit twice as hard. Each flower is a habit of today and opens when you do it, and the sky follows your clock.':
+    'Хийсэн дадал бүр нэг цохилт болно. Даваа гараг бүр шинэ босс ирнэ; дараагийнх нь ирэхээс өмнө ялбал XP, алт авна. Боссын сул талыг хөгжүүлдэг дадал хоёр дахин хүчтэй цохино. Цэцэг бүр өнөөдрийн нэг дадал, хийхэд чинь дэлгэрнэ. Тэнгэр нь таны цагийг дагаж өөрчлөгдөнө.',
   'Land a blow': 'Цохилтоо өгөөрэй',
-  'Tap a habit once you did it; a longer streak earns more XP. One that counts takes a tap for each glass or page, one that says Start opens a timer, and a workout asks for your sets, reps and weight. Hold any of them to open it.':
-    'Дадлаа хиймэгцээ дээр нь дараарай; олон өдөр дараалан хийх тусам XP нэмэгдэнэ. Тоолдог дадалд аяга, хуудас бүрд нэг дарна, «Эхлэх» гэсэн нь таймер нээнэ, дасгал нь сет, давталт, жинг тань асууна. Удаан дарвал дадал нээгдэнэ.',
+  'Tap a habit once you did it; a longer streak earns more XP. A plus counts a glass or a page with every tap, a triangle opens a timer, and a pencil asks for the sets, reps and weight of a workout. Hold any of them to open it.':
+    'Дадлаа хиймэгцээ дээр нь дараарай; олон өдөр дараалан хийх тусам XP нэмэгдэнэ. Нэмэх тэмдэгтэй нь дарах бүрд нэг аяга, нэг хуудас тоолно, гурвалжин нь таймер нээнэ, харандаа нь дасгалын сет, давталт, жинг асууна. Удаан дарвал дадал нээгдэнэ.',
   'Clear the day': 'Өдрийн даалгавар',
   'Finish everything that is due for {0} XP, {1} gold and {2} HP. At midnight each habit left undone costs {3} HP, and at 0 HP you are knocked out.':
     'Хийх ёстой бүхнээ дуусгавал {0} XP, {1} алт, {2} HP авна. Шөнө дунд хийлгүй үлдсэн дадал бүр {3} HP хасна. HP 0 болбол нокаутад орно.',
@@ -573,9 +570,9 @@ export const MN: Record<string, string> = {
   'Add more habits': 'Дадал нэмээрэй',
   'Pick a prepared one or write your own: on fixed days or a few times a week, done once, counting up, with a timer, or as a workout. One you want to stop counts by itself: you only tap when you slipped.':
     'Бэлнээс сонгох, эсвэл өөрөө бичиж болно: тогтмол өдрүүдэд, эсвэл 7 хоногт хэдэн удаа; нэг удаа хийх, тоолох, таймертай, эсвэл дасгал. Болих гэж буй зүйл өөрөө тоологдоно: тэсээгүй үедээ л дарна.',
-  'Your year in ink': 'Бэхээр зурсан жил',
-  'A dot for every day: the more you did the larger it is, and red if you did nothing. Touch one to look back. Below it you see how your last 30 days went and which weekday is the hardest.':
-    'Өдөр бүр нэг цэг: их хийх тусам том, юу ч хийгээгүй бол улаан. Хүрээд эргэн хараарай. Доор нь сүүлийн 30 өдөр ямар байсныг, аль гараг хамгийн хэцүү байдгийг харна.',
+  'Your year in bloom': 'Цэцэглэсэн жил',
+  'A flower for every day you finished, a bud for a part of it, and a red seed for nothing. Touch one to look back. Below it you see how your last 30 days went and which weekday is the hardest.':
+    'Бүгдийг нь биелүүлсэн өдөр цэцэг, заримыг нь хийсэн өдөр нахиа, юу ч хийгээгүй өдөр улаан үр болно. Хүрээд эргэн хараарай. Доор нь сүүлийн 30 өдөр ямар байсныг, аль гараг хамгийн хэцүү байдгийг харна.',
   'Show your week': 'Долоо хоногоо харуулаарай',
   'Makes a picture of this week or the last one, for a friend or a story. It doesn’t name your habits.':
     'Энэ болон өнгөрсөн долоо хоногоо зураг болгоод найздаа илгээж, сторидоо тавьж болно. Дадлуудын тань нэр зурагт гарахгүй.',
@@ -583,8 +580,8 @@ export const MN: Record<string, string> = {
   'Tap one for its streak and its calendar, where you can fix any day. There you also pause or finish it, or change, move or delete it with the pencil. Ill or on holiday? “Take a break” under the list pauses them all.':
     'Дадал дээрээ дарвал хэдэн өдөр дараалсныг болон хуанлийг нь харна. Хуанли дээр ямар ч өдрийг засаж болно. Мөн тэндээс түр зогсоож, дуусгаж, харандаагаар нь өөрчилж, зөөж, устгаж болно. Өвдсөн, эсвэл амарч байгаа бол жагсаалтын доорх «Завсарлага авах» бүгдийг нь зогсооно.',
   'Grow your hero': 'Баатраа хөгжүүлээрэй',
-  'Every habit trains a stat, and each stat level is a bonus from the next day on. At level {0} your best stat gives you a class. Every 10 levels bring a new rank.':
-    'Дадал бүр нэг чадварыг хөгжүүлж, чадварын түвшин ахих бүрд маргаашаас нь давуу тал нэмэгдэнэ. {0}-р түвшинд хамгийн сайн чадвараас тань дүр тодорно. 10 түвшин тутамд шинэ зэрэг авна.',
+  'The tree grows with your level. Every habit trains a stat, and each stat level is a bonus from the next day on. At level {0} your best stat gives you a class. Every 10 levels bring a new rank.':
+    'Мод таны түвшинтэй хамт ургана. Дадал бүр нэг чадварыг хөгжүүлж, чадварын түвшин ахих бүрд маргаашаас нь давуу тал нэмэгдэнэ. {0}-р түвшинд хамгийн сайн чадвараас тань дүр тодорно. 10 түвшин тутамд шинэ зэрэг авна.',
   'Bosses and badges': 'Боссууд ба медалиуд',
   'There are {0} bosses to meet and {1} badges to earn. Your last badge is your title.': 'Нийт {0} босс, {1} медаль таныг хүлээж байна. Сүүлд авсан медаль тань таны цол болно.',
   'Behind the gear: the language, sound, an evening reminder, backups to keep or move your habits, feedback, a reset, and this tour.':
@@ -602,8 +599,8 @@ export const MN: Record<string, string> = {
   'Share': 'Хуваалцах',
   'Save the picture': 'Зургийг хадгалах',
   'Could not make the picture': 'Зургийг үүсгэж чадсангүй',
-  'A picture with your hero, the boss, a block for every day and the XP you earned. It doesn’t name your habits.':
-    'Таны баатар, босс, өдөр бүрийн дөрвөлжин, олсон XP-г харуулсан зураг. Дадлуудын тань нэр гарахгүй.',
+  'A picture with your hero, the boss, a flower for every day and the XP you earned. It doesn’t name your habits.':
+    'Таны баатар, босс, өдөр бүрийн цэцэг, олсон XP-г харуулсан зураг. Дадлуудын тань нэр гарахгүй.',
 
   // The reports
   'Last week': 'Өнгөрсөн долоо хоног',

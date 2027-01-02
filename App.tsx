@@ -16,14 +16,16 @@ import { AccessibilityInfo, Animated, AppState, Easing, StyleSheet, Text, useWin
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   addDays, BONUS, breakDays, type Buy, canBreak, countOn, create, daysBetween, type Draft, earliest, edit, endBreak, EVERY_DAY, exercises, finish, type Game, type Habit, history, isDay, isPaused, type Item,
-  LEDS, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, setLifts, settle, slip, slipped, STATS, statLevel, stepOf,
+  isDue, LEDS, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PERFECT, PETS, play, POTION_HP, PRICES, recap, type Recap, resume, setCount, setLifts, settle, slip, slipped, STAT_KEYS, STATS, statLevel, stepOf,
   stops, takeBreak, timeLeft, type Timer, timeUp, todayKey, weekday, weekOf,
 } from './habits';
 import { buzz, HOURS, mayNotify, mute, openFile, planReminders, ringsAt, saveFile, sound, tickSound, writeUs } from './phone';
 import { dateText, type Lang, lang, LANGS, setLang, tr } from './lang';
+import { phaseAt } from './land';
 import { MN } from './mn';
+import { Icon, type IconName } from './pics';
 import { guess, local, type Preset, PRESETS } from './presets';
-import { type Blow, type Scene, Stage, TURN_MS, WIND_UP } from './stage';
+import { type Blow, COME_MS, type Scene, Stage, WIND_UP, type Word } from './stage';
 import { Editor, HabitSheet } from './screens/Habit';
 import { Habits, MAX_WEEKS, Year } from './screens/Habits';
 import { Hero } from './screens/Hero';
@@ -36,8 +38,8 @@ import { Today } from './screens/Today';
 import { type Tab, Tour } from './screens/Tour';
 import { Week } from './screens/Week';
 import { Workout } from './screens/Workout';
-import { C, dress, F, type Led, motion, NATIVE, onPaint, paint, RANK_INK } from './theme';
-import { cap, Card, climb, Cover, type Gain, Icon, list, low, type Note, plural, Press, spot, Toast, WIDE } from './ui';
+import { C, dress, F, HUE, type Led, motion, NATIVE, onPaint, paint, RANK_INK } from './theme';
+import { cap, Card, Cover, EDGE, type Gain, list, low, type Note, plural, Press, spot, Toast, WIDE } from './ui';
 
 const KEY = 'habits.v1';
 const SHOP = 'shop.v1'; // what was bought, as { bought }
@@ -50,8 +52,8 @@ const BACKUP = 'backup.v1'; // the day of the last backup
 const TIMER = 'timer.v1'; // the timer that is on, '' for none
 const TOUR = 'tour.v1'; // 'seen' once the tour was taken or skipped
 const LANG = 'lang.v1'; // 'en' or 'mn', once you picked one
-const TABS: { key: Tab; label: () => string }[] = [
-  { key: 'today', label: () => tr('Today') }, { key: 'habits', label: () => tr('Habits') }, { key: 'hero', label: () => tr('Hero') }, { key: 'shop', label: () => tr('Shop') },
+const TABS: { key: Tab; icon: IconName; label: () => string }[] = [
+  { key: 'today', icon: 'flower', label: () => tr('Today') }, { key: 'habits', icon: 'calendar', label: () => tr('Habits') }, { key: 'hero', icon: 'person', label: () => tr('Hero') }, { key: 'shop', icon: 'storefront', label: () => tr('Shop') },
 ];
 const FONTS = {
   en: { MonaSans_400Regular, MonaSans_500Medium, MonaSans_600SemiBold, MonaSans_700Bold },
@@ -63,6 +65,7 @@ async function speak(l: Lang) {
   setLang(l);
   dress(l);
 }
+const phaseNow = () => phaseAt(new Date().getHours());
 const phoneLang = () => ((NATIVE ? Intl.DateTimeFormat().resolvedOptions().locale : navigator.language).startsWith('mn') ? 'mn' : 'en');
 type Big = { kind: 'level' | 'rank' | 'won' | 'ko' | 'perfect'; word: string; title: string; tone: string; gains?: Gain[]; lines: string[] };
 type Open = { sheet: 'habit' | 'edit' | 'timer'; id: string } | { sheet: 'new' } | { sheet: 'workout'; id: string; day: string } | { sheet: 'settings'; importing?: boolean } | { sheet: 'week'; monday: string };
@@ -91,6 +94,8 @@ function Tracker() {
   const [bought, setBought] = useState<Buy[]>([]);
   const [hour, setHour] = useState<number | null>(null);
   const [led, setLed] = useState<Led>('amber');
+  const [phase, setPhase] = useState(phaseNow);
+  useMemo(() => paint(led), [led, phase]); // another colour or time of day, before anything below draws with it
   const [pet, setPet] = useState<Pet | ''>('');
   const [soundOn, setSoundOn] = useState(true);
   const [backup, setBackup] = useState('');
@@ -108,7 +113,7 @@ function Tracker() {
   const seen = useRef<{ game: Game; today: string } | null>(null);
   const act = useRef<{ habit?: Habit; day: string } | null>(null); // what you just did; undoing something never sets it
   const soon = useRef<ReturnType<typeof setTimeout>>(undefined); // big moments waiting for the fight to end
-  const card = cards.queue[0];
+  const card = open || report ? undefined : cards.queue[0]; // they wait until you close what you opened
 
   // A note you can still undo stays until it is done; the next one waits its turn.
   const say = (n: Omit<Note, 'id'>) => setNotes(q => (q[0]?.undo && !n.undo ? [q[0], { ...n, id: q[0].id + 1 }] : [{ ...n, id: Date.now() }]));
@@ -128,9 +133,7 @@ function Tracker() {
       if (buys) setBought(buys);
       else AsyncStorage.setItem(`${SHOP}.unreadable`, shop!);
       setHour(HOURS.includes(Number(remind)) ? Number(remind) : null);
-      const mine = LEDS.find(l => l === color && owns(buys ?? [], l)) ?? 'amber';
-      paint(mine);
-      setLed(mine);
+      setLed(LEDS.find(l => l === color && owns(buys ?? [], l)) ?? 'amber');
       setPet(PETS.find(p => p === friend && owns(buys ?? [], p)) ?? '');
       setSoundOn(sfx !== 'off');
       mute(sfx === 'off');
@@ -142,7 +145,10 @@ function Tracker() {
     });
     // The app usually comes back from the background on a new day; while it is open, midnight moves it on.
     const sub = AppState.addEventListener('change', state => state === 'active' && setToday(todayKey()));
-    const clock = setInterval(() => setToday(todayKey()), 1000);
+    const clock = setInterval(() => {
+      setToday(todayKey());
+      setPhase(phaseNow());
+    }, 1000);
     return () => {
       sub.remove();
       clearInterval(clock);
@@ -231,7 +237,7 @@ function Tracker() {
 
   // Something you just did: the blow lands, the boss falls, you level up.
   function react(was: Game, { habit, day: on }: { habit?: Habit; day: string }) {
-    const wait = habit ? 0 : TURN_MS, now = Date.now() + wait; // a bomb flies once the page has turned to the fight
+    const wait = habit ? 0 : COME_MS, now = Date.now() + wait; // a bomb flies once the fight is on the page
     const { boss } = game, gained = game.xp - was.xp, blow = was.boss.hp - boss.hp, won = boss.won && !was.boss.won;
     if (gained <= 0 && blow <= 0) return;
     const cleared = game.questToday && !was.questToday, records = habits.filter(h => h.id === habit?.id).flatMap(h => exercises(h)).filter(e => e.days.some(d => d.day === on && d.record)).map(e => e.name);
@@ -255,7 +261,7 @@ function Tracker() {
     }
     const told = more.map(m => words([`${m.title}.`, m.text]).join(' '));
     const big: Big[] = [];
-    const brings = (xp: number, gold: number): Gain[] => [{ n: xp, of: 'XP', tone: C.led }, { n: gold, of: tr('gold'), tone: C.ink }];
+    const brings = (xp: number, gold: number): Gain[] => [{ n: xp, of: 'XP', tone: C.led }, { n: gold, of: tr('gold'), tone: C.gold }];
     if (won) big.push({ kind: 'won', word: 'K.O.', tone: C.led, title: tr`${tr(boss.name)} beaten`, gains: brings(boss.xp, boss.gold), lines: [tr('A new boss comes on Monday.')] });
     if (game.perfect > was.perfect) {
       big.push({ kind: 'perfect', word: '7/7', tone: C.led, title: tr('Perfect week'), gains: brings(PERFECT.xp, game.reward.week), lines: [tr('Every quest cleared, Monday to Sunday.')] });
@@ -272,11 +278,11 @@ function Tracker() {
     }
     if (big.length) {
       big[big.length - 1].lines.push(...words([cleared && tr`Quest cleared: ${prize}.`, ...told]));
-      soon.current = setTimeout(() => celebrate(big), tab !== 'today' ? 0 : wait + WIND_UP + (won || cleared ? 2000 : 1000)); // the fight goes first
+      soon.current = setTimeout(() => celebrate(big), tab !== 'today' ? 0 : wait + WIND_UP + (won || cleared ? 1500 : 600)); // the fight goes first
       return;
     }
     if (cleared) {
-      setTimeout(() => sound('clear'), WIND_UP + 480);
+      setTimeout(() => sound('clear'), WIND_UP + 420);
       AccessibilityInfo.announceForAccessibility?.(tr`Quest cleared: ${prize}.`); // to see it, look at the stage and the heading
     }
     if (more.length) say({ title: more[0].title, text: words([more[0].text, ...told.slice(1)]).join(' ') });
@@ -349,17 +355,12 @@ function Tracker() {
     rest(takeBreak(habits, from), from > today ? tr('Your break starts tomorrow') : tr('You’re on a break'), tr('Nothing costs HP, and your streaks wait until you end it.'));
   const stopBreak = () => rest(endBreak(habits, today), tr('Your break is over'), tr('Your habits count again from today.'));
 
-  // A new colour repaints the whole app (see `paint`).
-  const pickLed = (l: Led) => {
-    paint(l);
-    setLed(l);
-  };
   const buy = (item: Item) => {
     if (game.gold < PRICES[item]) return;
     const b: Buy = { item, day: today }, light = LEDS.find(l => l === item), friend = PETS.find(p => p === item);
     act.current = { day: today };
     setBought(bs => [...bs, b]);
-    if (light) pickLed(light);
+    if (light) setLed(light);
     if (friend) setPet(friend);
     if (item === 'bomb') openTab('today'); // you want to see that
     sound('coin');
@@ -371,7 +372,7 @@ function Tracker() {
     say({
       title: head, text, undo: () => {
         setBought(bs => bs.filter(x => x !== b));
-        if (light) pickLed(led);
+        if (light) setLed(led);
         if (friend) setPet(pet);
       },
     });
@@ -414,14 +415,14 @@ function Tracker() {
   const replace = (next: Habit[], buys: Buy[], head: string, text: string) => {
     setHabits(next);
     setBought(buys);
-    if (!owns(buys, led)) pickLed('amber');
+    if (!owns(buys, led)) setLed('amber');
     if (!pet || !owns(buys, pet)) setPet([...buys].reverse().map(b => PETS.find(p => p === b.item)).find(Boolean) ?? '');
     setTab('today');
     say({
       title: head, text, undo: () => {
         setHabits(habits);
         setBought(bought);
-        pickLed(led);
+        setLed(led);
         setPet(pet);
       },
     });
@@ -465,7 +466,7 @@ function Tracker() {
         you: { name: g.class ? tr`Level ${g.level} ${tr(g.class)}` : tr`Level ${g.level}`, hp: g.hp, max: g.max, note: tr`${'#'} of ${g.max} HP` }, xp: g.into / g.next, combo: 0, word: tr('day combo'), clock: () => '',
         foe: boss.max ? { name: tr(boss.name), hp: boss.hp, max: boss.max, note: boss.won ? tr('Next one on Monday') : `# HP. ${weak}` } : undefined,
       },
-      words: () => (boss.max ? [] : [{ text: tr('No boss yet'), x: 376, y: 48, size: 17, wide: 150, align: 'right', color: '#ffffff' }, { text: tr('Next one on Monday'), x: 374, y: 65, size: 13, wide: 160, align: 'right', color: '#ffffff', plain: true }]),
+      words: () => (boss.max ? [] : [{ text: tr('No boss yet'), x: 376, y: 48, size: 17, wide: 150, align: 'right', color: C.ink, edge: 4 }, { text: tr('Next one on Monday'), x: 376, y: 65, size: 13, wide: 160, align: 'right', color: C.ink, plain: true, edge: 4 }]),
     };
   };
   const shared = open?.sheet === 'week' ? open.monday : '', lastMonday = addDays(mondayOf(today), -7), hadLast = history(habits, lastMonday, 7).some(d => d.due);
@@ -474,8 +475,8 @@ function Tracker() {
   const picture = useMemo(() => {
     if (!shared) return null;
     const week = weekOf(habits, bought, shared, today);
-    return { ...week, scene: { ...fight(week.game), hot: week.perfect } };
-  }, [shared, habits, bought, today, led, pet, tongue]);
+    return { ...week, scene: fight(week.game) };
+  }, [shared, habits, bought, today, led, phase, pet, tongue]);
 
   if (!loaded) return <View style={s.screen} />;
   const fresh = !habits.length, { boss } = game;
@@ -484,33 +485,37 @@ function Tracker() {
     const now = new Date(), left = Math.ceil((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime()) / 60_000);
     return game.left ? (left < 60 ? tr`${left} min` : tr`${Math.floor(left / 60)} h`) : '';
   };
-  const plain = fight(game), ring: Scene = { ...plain, hot: game.questToday, blow, bars: { ...plain.bars!, clock, combo: game.combo } };
-  // Big words on the dark side of the page.
-  const beside = (top: string, text: string, color: string, under = ''): Scene['words'] => h => [
-    { text: top, x: 294, y: h * 0.27 - 12, size: 30, wide: 150, align: 'center', color: '#ffffff', edge: 9 },
-    { text, x: 282, y: h * 0.78 - 36, size: text.length > 2 ? 92 : h * 0.44, wide: 200, align: 'center', color, edge: 14, turn: -6 },
-    { text: under, x: 268, y: h * 0.94 - 42, size: 26, wide: 170, align: 'center', color: '#ffffff', edge: 9 },
+  // A flower for everything that is due today, and for what you did besides.
+  const blooms = habits.filter(h => h.done.includes(today) || (!h.stop && !isPaused(h, today) && h.created <= today && isDue(h, today))).map(h => ({ color: HUE[h.stat], open: Math.min(1, countOn(h, today) / (h.goal ?? 1)) }));
+  const plain = fight(game), ring: Scene = { ...plain, blow, blooms, bars: { ...plain.bars!, clock, combo: game.combo } };
+  // A small word over a big one, in the sky on the right.
+  const beside = (top: string, text: string, color: string): Word[] => [
+    { text: top, x: 284, y: 36, size: 24, wide: 190, align: 'center', color: C.ink, edge: 7 }, { text, x: 284, y: 112, size: 88, wide: 190, align: 'center', color, edge: 14 },
   ];
   const [scene, label]: [Scene, string] =
-    card ? [{
-      id: `card${cards.at}`, tall: 330, you: you(game), hot: card.kind !== 'ko', torn: card.kind === 'ko', foe: card.kind === 'won' || card.kind === 'ko' ? ring.foe : undefined,
-      words: card.kind === 'won' || card.kind === 'ko' ? h => [{ text: card.word, x: 195, y: h - 60, size: 130, wide: 340, align: 'center', color: card.kind === 'ko' ? C.red : '#ffffff', edge: 20, turn: -8 }]
-        : beside(card.kind === 'level' ? tr('Level') : card.kind === 'rank' ? tr('Rank') : tr('Perfect'), card.word, card.kind === 'rank' ? card.tone : '#ffffff'),
+    card?.kind === 'won' || card?.kind === 'ko' ? [{
+      id: `card${cards.at}`, tall: 330, you: you(game), foe: ring.foe, torn: card.kind === 'ko', words: h => [{ text: card.word, x: 195, y: h - 70, size: 124, wide: 330, align: 'center', color: card.kind === 'ko' ? C.red : '#ffffff', edge: 18 }],
+    }, card.title]
+    : card ? [{
+      id: `card${cards.at}`, tall: 330, you: you(game), ...(card.kind === 'perfect' ? { blooms: STAT_KEYS.concat('VIT', 'STR').map(k => ({ color: HUE[k], open: 1 })) } : { tree: game.level }),
+      words: () => beside(card.kind === 'level' ? tr('Level') : card.kind === 'rank' ? tr('Rank') : tr('Perfect'), card.word, card.kind === 'rank' ? card.tone : '#ffffff'),
     }, card.title]
     : fresh ? [{
-      id: 'title', tall: 350, you: { look: 'Warrior', cape: '', pet: '' }, foe: { name: 'Night Wolf', hurt: 0, won: false },
-      words: h => [{ text: 'Life', x: 18, y: h - 96, size: 62, color: '#ffffff', edge: 16, turn: -7 }, { text: 'tracker', x: 22, y: h - 42, size: 62, color: C.led, edge: 16, turn: -7 }],
+      id: 'title', tall: 350, you: { look: 'Warrior', cape: '', pet: '' }, foe: { name: 'Night Wolf', hurt: 0, won: false }, blooms: STAT_KEYS.map(k => ({ color: HUE[k], open: 1 })),
+      words: () => [{ text: 'Life', x: 16, y: 54, size: 52, color: '#ffffff', edge: 12 }, { text: 'tracker', x: 16, y: 100, size: 52, color: C.led, edge: 12 }],
     }, 'Life tracker']
-    : tab === 'hero' ? [{ id: 'hero', tall: 262, you: you(game), lift: 46, words: beside(tr('Level'), String(game.level), '#ffffff', `${tr('Rank')} ${game.rank}`) }, tr`${tr(game.class ?? 'Novice')}, level ${game.level}, rank ${game.rank}`]
+    : tab === 'hero' ? [{
+      id: 'hero', tall: 262, you: you(game), tree: game.level,
+      words: () => [{ text: tr`Level ${game.level}`, x: 376, y: 34, size: 27, wide: 220, align: 'right', color: '#ffffff', edge: 8 }, { text: `${tr('Rank')} ${game.rank}`, x: 376, y: 57, size: 17, wide: 200, align: 'right', color: RANK_INK[game.rank], edge: 6 }],
+    }, tr`${tr(game.class ?? 'Novice')}, level ${game.level}, rank ${game.rank}`]
     : tab === 'shop' ? [{
-      id: 'shop', tall: 262, lift: 46, foe: { name: 'owl', hurt: 0, won: false },
-      words: h => [{ text: String(game.gold), x: 16, y: h * 0.48, size: 74, wide: 158, color: '#000000' }, { text: tr('gold'), x: 18, y: h * 0.48 + 32, size: 28, wide: 140, color: '#000000' }],
+      id: 'shop', tall: 262, foe: { name: 'owl', hurt: 0, won: false },
+      words: h => [{ text: String(game.gold), x: 16, y: h * 0.4, size: 64, wide: 170, color: C.gold, edge: 12 }, { text: tr('gold'), x: 18, y: h * 0.4 + 28, size: 24, wide: 140, color: '#ffffff', edge: 7 }],
     }, tr`The shop. You have ${game.gold} gold`]
     : [ring, tr`You have ${game.hp} of ${game.max} HP. ${!boss.max ? tr('No boss this week') : boss.won ? tr`The ${tr(boss.name)} is beaten` : tr`The ${tr(boss.name)} has ${boss.hp} of ${boss.max} HP`}`];
   // How high the stage stands, and how much of it stays in sight when the page slides up over it.
   const year = tab === 'habits' && !fresh && !card, large = card || fresh || tab === 'today';
-  const stage = Math.round(year ? Math.min(230, height * 0.3) : large ? Math.min(width, height * 0.45) : Math.min(width * 0.74, height * 0.34)), slope = Math.max(26, climb(width) + 6); // what the slanted edge of the page needs
-  const peek = year ? stage - slope - climb(width) : Math.round(stage * 0.42);
+  const stage = Math.round(year ? Math.min(230, height * 0.3) : large ? Math.min(width, height * 0.45) : Math.min(width * 0.74, height * 0.34)), peek = year ? stage - EDGE : Math.round(stage * 0.42);
   const at = open && 'id' in open ? habits.findIndex(h => h.id === open.id) : -1, habit = habits[at];
   const close = () => setOpen(null), touring = tour && !fresh && !open && !report && !card;
 
@@ -522,12 +527,12 @@ function Tracker() {
           {year ? <Year days={days} width={width} height={stage} probe={probe} onProbe={setProbe} /> : <Stage scene={scene} width={width} height={stage} label={label} />}
         </View>
         <View style={[s.grow, { marginTop: peek - stage }, card && s.away]} key={fresh ? 'start' : tab} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'}>
-          <Cover.Provider value={stage - peek - slope}>
+          <Cover.Provider value={stage - peek - EDGE}>
           {fresh ? <Start onLang={chooseLang} hour={hour} onHour={chooseHour} onStart={start} onOwn={() => setOpen({ sheet: 'new' })} onLoad={() => setOpen({ sheet: 'settings', importing: true })} />
             : tab === 'today' ? <Today game={game} habits={habits} today={today} day={day || today} timer={timer} onDay={setDay} onCount={count} onSlip={slipOn} onLog={log} onTimer={id => setOpen({ sheet: 'timer', id })} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} onEndBreak={stopBreak} />
             : tab === 'habits' ? <Habits game={game} habits={habits} today={today} probe={days[probe] ?? null} onOpen={id => setOpen({ sheet: 'habit', id })} onAdd={() => setOpen({ sheet: 'new' })} onShare={NATIVE ? undefined : shareWeek} onBreak={startBreak} onEndBreak={stopBreak} />
             : tab === 'hero' ? <Hero game={game} onSettings={() => setOpen({ sheet: 'settings' })} />
-            : <Shop game={game} bought={bought} led={led} pet={pet} onBuy={buy} onLed={pickLed} onPet={setPet} />}
+            : <Shop game={game} bought={bought} led={led} pet={pet} onBuy={buy} onLed={setLed} onPet={setPet} />}
           </Cover.Provider>
         </View>
         {touring && <Tour onTab={openTab} onClose={endTour} />}
@@ -630,22 +635,26 @@ function Tracker() {
   );
 }
 
-// The tabs; a white block slides to the one you are on.
+// The tabs; a soft patch slides to the one you are on.
 function TabBar({ tab, onTab, width, bottom }: { tab: Tab; onTab: (t: Tab) => void; width: number; bottom: number }) {
   const i = TABS.findIndex(t => t.key === tab), x = useRef(new Animated.Value(i)).current, cell = width / TABS.length;
-  const size = Math.min(15.5, (cell - 20) / (0.68 * Math.max(...TABS.map(t => t.label().length))));
+  const size = Math.min(13, (cell - 12) / (0.66 * Math.max(...TABS.map(t => t.label().length))));
   useEffect(() => {
-    Animated.timing(x, { toValue: i, duration: motion.calm ? 0 : 200, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
+    Animated.timing(x, { toValue: i, duration: motion.calm ? 0 : 160, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
   }, [i, x]);
   return (
     <View style={[s.tabs, { paddingBottom: bottom }]} accessibilityRole="tablist">
       <View style={[s.tabRow, { width }]}>
-        <Animated.View style={[s.tabOn, { width: cell - 12, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [6, cell + 6] }) }, { skewX: '-12deg' }] }]} />
-        {TABS.map(t => (
-          <Press key={t.key} onPress={() => onTab(t.key)} style={s.tab} scale={0.92} accessibilityRole="tab" aria-selected={t.key === tab} accessibilityLabel={t.label()}>
-            <Text style={[s.tabText, { fontSize: size }, t.key === tab && { color: C.bg }]} numberOfLines={1}>{t.label()}</Text>
-          </Press>
-        ))}
+        <Animated.View style={[s.tabOn, { width: cell - 12, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [6, cell + 6] }) }] }]} />
+        {TABS.map(t => {
+          const color = t.key === tab ? C.led : C.ink2;
+          return (
+            <Press key={t.key} onPress={() => onTab(t.key)} style={s.tab} scale={0.92} accessibilityRole="tab" aria-selected={t.key === tab} accessibilityLabel={t.label()}>
+              <Icon name={t.icon} size={22} color={color} />
+              <Text style={[s.tabText, { fontSize: size, color }]} numberOfLines={1}>{t.label()}</Text>
+            </Press>
+          );
+        })}
       </View>
     </View>
   );
@@ -656,11 +665,11 @@ const makeStyles = () => StyleSheet.create({
   grow: { flex: 1 },
   away: { opacity: 0 },
   board: { alignItems: 'center', flexShrink: 1, overflow: 'hidden' }, // gives way to the tour in a low window
-  tabs: { alignItems: 'center', backgroundColor: C.bg, borderTopWidth: 3, borderColor: C.ink },
+  tabs: { alignItems: 'center', backgroundColor: C.bg, borderTopWidth: 1, borderColor: C.line },
   tabRow: { flexDirection: 'row' },
-  tabOn: { position: 'absolute', top: 9, bottom: 9, left: 0, backgroundColor: C.ink },
-  tab: { flex: 1, height: 60, alignItems: 'center', justifyContent: 'center' },
-  tabText: { fontFamily: F.big, lineHeight: 22, color: C.ink2 },
+  tabOn: { position: 'absolute', top: 5, bottom: 5, left: 0, borderRadius: 18, backgroundColor: C.raised },
+  tab: { flex: 1, height: 62, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  tabText: { fontFamily: F.bold, lineHeight: 17 },
 });
 let s = makeStyles();
 onPaint(() => (s = makeStyles()));

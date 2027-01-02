@@ -1,11 +1,11 @@
 import { useEffect, useReducer } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Pic } from '../dots';
+import { Badge } from '../pics';
 import { type Habit, timeLeft, type Timer } from '../habits';
 import { tr } from '../lang';
 import { sound, stayAwake } from '../phone';
 import { guess } from '../presets';
-import { C, F } from '../theme';
+import { C, F, HUE } from '../theme';
 import { Button, plural, Sheet, ts, Way } from '../ui';
 
 type Props = { habit: Habit; timer: Timer | null; other?: string; today: string; onTimer: (t: Timer | null) => void; onDone: () => void; onClose: () => void };
@@ -13,7 +13,7 @@ type Props = { habit: Habit; timer: Timer | null; other?: string; today: string;
 // The timer of a habit. App keeps the time, so it goes on when you close this, and ticks the habit at the end.
 export function Countdown({ habit: h, ...rest }: Props) {
   return (
-    <Sheet title={h.name} onClose={rest.onClose} left={<Pic name={h.icon ?? guess(h.name).icon} size={40} />}>
+    <Sheet title={h.name} onClose={rest.onClose} left={<Badge name={h.icon ?? guess(h.name).icon} color={HUE[h.stat]} />}>
       {close => <Clock habit={h} {...rest} close={close} />}
     </Sheet>
   );
@@ -61,7 +61,7 @@ function Clock({ habit: h, timer, other, today, onTimer, onDone, close }: Props 
 const s = StyleSheet.create({
   all: { alignItems: 'center', gap: 16 },
   time: { fontFamily: F.big, fontSize: 92, lineHeight: 104, letterSpacing: -3, color: C.ink },
-  way: { alignSelf: 'stretch', height: 22 },
+  way: { alignSelf: 'stretch', height: 16, borderRadius: 8 },
   hint: { textAlign: 'center' },
   pair: { flexDirection: 'row', gap: 8, marginTop: 8, alignSelf: 'stretch' },
   half: { flex: 1 },

@@ -18,10 +18,15 @@ export function tr(text: string | TemplateStringsArray, ...values: (string | num
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 // A weekday, Monday = 0, or only its first letters: Mongolian needs two, because Friday and Saturday both start with Б.
 export const dayName = (i: number, letters = 99) => tr(DAY_NAMES[i]).slice(0, lang === 'mn' && letters < 99 ? 2 : letters);
+const formats = new Map<string, Intl.DateTimeFormat>();
 // A day key as people say it: "Tuesday 22 December". Mongolian is put together here, because many phones don't know its dates.
 export function dateText(day: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) {
   const [y, m, d] = day.split('-').map(Number), date = new Date(y, m - 1, d), name = (date.getDay() + 6) % 7;
-  if (lang === 'en') return date.toLocaleDateString('en-GB', o);
+  if (lang === 'en') {
+    const key = JSON.stringify(o); // making a format costs far more than using it, and a page has dozens of dates
+    formats.set(key, formats.get(key) ?? new Intl.DateTimeFormat('en-GB', o));
+    return formats.get(key)!.format(date);
+  }
   if (!o.month) return dayName(name, 3);
   if (!o.day) return `${y} оны ${m}-р сар`;
   if (!o.weekday && !o.year) return `${m}/${d}`;

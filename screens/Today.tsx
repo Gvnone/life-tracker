@@ -4,7 +4,9 @@ import {
   addDays, breakFrom, countOn, daysBetween, earliest, type Game, type Habit, history, isDue, isPaused, slipped, stepOf, stops, type Tally, ticksInWeek, timeLeft, type Timer, timesOn,
 } from '../habits';
 import { dateText, tr } from '../lang';
-import { C, F, onPaint } from '../theme';
+import { type IconName } from '../pics';
+import { guess } from '../presets';
+import { C, F, HUE, onPaint } from '../theme';
 import { Button, Chip, Meter, plural, RoundButton, Screen, Slab, spot, spots, ts, useNow } from '../ui';
 import { running } from './Habits';
 
@@ -82,7 +84,7 @@ function Strip({ habits, today, day, onDay }: { habits: Habit[]; today: string; 
                 aria-selected={on}
                 accessibilityLabel={label(d)}
               >
-                <Meter due={d.due} done={d.done} open={d.day === today} width={30} height={42} />
+                <Meter due={d.due} done={d.done} open={d.day === today} width={32} height={44} />
                 <Text style={[s.dayText, on && s.dayOn]}>{d.day === today ? tr('Today|day') : dateText(d.day, { weekday: 'short' })}</Text>
               </Pressable>
             );
@@ -127,13 +129,12 @@ function Quit({ habit: h, day, today, game, onSlip, onOpen }: { habit: Habit; da
   const slip = slipped(h, day), { streak } = game.of[h.id];
   const text = slip ? tr('Slipped') : day !== today ? tr('Clean') : streak ? running(h, streak) : tr('Counts at midnight');
   return (
-    <Slab title={h.name} text={text} k={0} quiet={slip} onPress={onOpen} label={`${h.name}. ${text}. ${tr('Open')}`} side={124}>
-      <Chip label={tr('I slipped')} on={slip} role="checkbox" tone={C.red} a11y={`${h.name}: ${tr('I slipped')}`} onPress={onSlip} />
+    <Slab title={h.name} text={text} color={HUE[h.stat]} icon={h.icon ?? guess(h.name).icon} k={0} quiet={slip} onPress={onOpen} label={`${h.name}. ${text}. ${tr('Open')}`}>
+      <Chip label={tr('I slipped')} on={slip} role="checkbox" tone={C.red} a11y={`${h.name}: ${tr('I slipped')}`} onPress={onSlip} style={[s.slip, !slip && s.slipOff]} />
     </Slab>
   );
 }
 
-const short = (n: number) => (n > 999 ? `${Math.round(n / 100) / 10}K` : String(n));
 type LineProps = {
   habit: Habit; day: string; today: string; game: Game; timer: Timer | null; onCount: (n: number) => void; onLog: () => void; onTimer: () => void; onOpen: () => void;
 };
@@ -156,6 +157,7 @@ function Line({ habit: h, day, today, game, timer, onCount, onLog, onTimer, onOp
     here && on && `+${worth} XP`,
   ].filter(Boolean).join(', ');
   const boost = here && open && !on && h.stat === game.boss.weak && game.boss.max > 0 && !game.boss.won, minus = goal > 1 && value > 0 && !on;
+  const mark: IconName | 'empty' = timed ? (left && timer?.since !== undefined ? 'timer-outline' : 'play') : h.workout ? 'pencil' : goal > 1 ? 'add' : 'empty';
   const press = () => {
     if (timed) return onTimer();
     if (h.workout && !on) return onLog();
@@ -166,20 +168,22 @@ function Line({ habit: h, day, today, game, timer, onCount, onLog, onTimer, onOp
     <Slab
       title={h.name}
       text={facts}
+      color={HUE[h.stat]}
+      icon={h.icon ?? guess(h.name).icon}
       note={boost ? tr('double damage').replace(/ /g, '\u00a0') : undefined}
       k={left ? Math.max(0, 1 - left / (h.minutes! * 60_000)) : value / goal}
       on={on}
-      late={here}
-      right={left ? tr`${Math.ceil(left / 60_000)} min` : timed ? tr('Start') : h.workout ? tr('Log|workout') : goal > 1 ? `${short(value)}/${short(goal)}` : tr('Hit')}
+      wave={goal > 1}
+      right={left ? tr`${Math.ceil(left / 60_000)} min` : undefined}
+      mark={mark}
       quiet={!open}
       onPress={press}
       onLongPress={onOpen}
       role={timed || (h.workout && !on) ? 'button' : 'checkbox'}
       mixed={value > 0}
-      side={minus ? 52 : 0}
       label={`${timed ? tr`Open the timer of ${h.name}` : h.workout && !on ? tr`Log ${h.name}` : goal > 1 ? tr`${h.name}, ${value} of ${goal}. ${on ? tr('Clear') : tr`Add ${stepOf(goal)}`}` : h.name}. ${facts}${boost ? `, ${tr('double damage')}` : ''}`}
     >
-      {minus && <RoundButton icon="remove" label={tr`Take ${stepOf(goal)} off ${h.name}`} onPress={() => onCount(Math.max(0, value - stepOf(goal)))} />}
+      {minus && <View style={s.minus}><RoundButton icon="remove" label={tr`Take ${stepOf(goal)} off ${h.name}`} onPress={() => onCount(Math.max(0, value - stepOf(goal)))} /></View>}
     </Slab>
   );
 }
@@ -194,7 +198,10 @@ const makeStyles = () => StyleSheet.create({
   stripHead: { marginLeft: 6, marginBottom: 4 },
   day: { alignItems: 'center', paddingVertical: 8, gap: 8 },
   dayText: { fontFamily: F.semi, fontSize: 13, lineHeight: 20, paddingHorizontal: 6, color: C.ink3 },
-  dayOn: { backgroundColor: C.ink, color: C.bg },
+  dayOn: { borderRadius: 10, backgroundColor: C.led, color: C.ledInk },
+  slip: { alignSelf: 'center', marginRight: 12 },
+  slipOff: { backgroundColor: C.line },
+  minus: { alignSelf: 'center', marginRight: 10 },
 });
 let s = makeStyles();
 onPaint(() => (s = makeStyles()));

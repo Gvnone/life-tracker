@@ -3,8 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type Lang, tr } from '../lang';
 import { canRemind, inTab } from '../phone';
-import { local, type Preset, PRESETS } from '../presets';
-import { C } from '../theme';
+import { guess, local, type Preset, PRESETS } from '../presets';
+import { C, HUE } from '../theme';
 import { Button, Field, plural, Screen, Slab, ts, WIDE } from '../ui';
 import { schedule } from './Habits';
 import { Languages, Reminder } from './Settings';
@@ -26,18 +26,17 @@ export function Start({ onLang, hour, onHour, onStart, onOwn, onLoad }: Props) {
         <Text style={ts.body}>{tr('Every one you do hits the boss of the week. Start with two or three, and hit hard.')}</Text>
         <View style={s.list}>
           {PRESETS.map(p => {
-            const on = picked.includes(p.name), { name, unit } = local(p);
+            const on = picked.includes(p.name), { name, unit } = local(p), { icon, stat } = guess(p.name), look = { icon, color: HUE[stat] };
             const flip = () => setPicked(on ? picked.filter(n => n !== p.name) : [...picked, p.name]);
             return (
               <Slab
                 key={p.name}
                 title={name}
                 text={`${p.goal ? `${p.goal} ${unit}, ` : ''}${p.goal ? schedule(p).toLowerCase() : schedule(p)}`}
+                {...look}
                 k={0}
                 on={on}
-                late={false}
-                low
-                right={tr('Pick')}
+                mark="empty"
                 role="checkbox"
                 onPress={flip}
                 label={name}
@@ -50,7 +49,7 @@ export function Start({ onLang, hour, onHour, onStart, onOwn, onLoad }: Props) {
           <Button kind="ghost" label={tr('Load a backup')} onPress={onLoad} />
         </View>
       </Screen>
-      <View style={[s.foot, { paddingBottom: insets.bottom + 12 }]}>
+      <View style={[s.foot, { backgroundColor: C.bg, paddingBottom: insets.bottom + 12 }]}>
         {picked.length ? <Button label={tr`Start with ${plural(picked.length, 'habit')}`} onPress={() => onStart(PRESETS.filter(p => picked.includes(p.name)))} />
           : <Button label={tr('Write my own habit')} onPress={onOwn} />}
       </View>
@@ -60,8 +59,8 @@ export function Start({ onLang, hour, onHour, onStart, onOwn, onLoad }: Props) {
 
 const s = StyleSheet.create({
   lang: { marginBottom: 24 },
-  home: { marginBottom: 28, paddingLeft: 14, borderLeftWidth: 5 },
+  home: { marginBottom: 28, padding: 16, borderRadius: 20, borderWidth: 2 },
   list: { marginTop: 12 },
   more: { marginTop: 28, gap: 28 },
-  foot: { width: '100%', maxWidth: WIDE, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 12, backgroundColor: C.bg, borderTopWidth: 3, borderColor: C.ink },
+  foot: { width: '100%', maxWidth: WIDE, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 12 },
 });

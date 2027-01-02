@@ -1,11 +1,11 @@
 // Run with `npm test` (Node runs TypeScript directly).
-import { ICONS, ITEM_ART } from './art.ts';
+import { FOES, foe, friend, FRIENDS, hero, YOU } from './figures.ts';
 import {
   addDays, BADGES, BOSSES, breakDays, breakFrom, canBreak, CLASSES, countOn, create, edit, endBreak, EVERY_DAY, history, isDue, isPaused, mondayOf, needsBackup, parseBought, parseSave, parseTimer, pause, PETS, play, rankOf, rate, recap, reminders,
-  exercises, finish, liftText, resume, setCount, setDays, setLifts, settle, slip, span, statLevel, STAT_KEYS, stepOf, takeBreak, ticksFor, timeLeft, timeUp, todayKey, toggle, weekOf, type Buy, type Habit,
+  exercises, finish, liftText, resume, setCount, setDays, setLifts, settle, slip, span, statLevel, STAT_KEYS, stepOf, takeBreak, ticksFor, ticksInWeek, timeLeft, timeUp, todayKey, toggle, weekOf, type Buy, type Habit,
 } from './habits.ts';
-import { FOES, FRIENDS, sample, YOU } from './ink.ts';
-import { minutesIn, PRESETS } from './presets.ts';
+import { camp, flower, ground, meadow, phaseAt, PHASES, sky, tree } from './land.ts';
+import { guess, ICONS, minutesIn, PRESETS } from './presets.ts';
 
 const eq = (got: unknown, want: unknown) => {
   if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
@@ -298,6 +298,9 @@ eq([needsBackup(since('2026-12-01'), '', '2026-12-14'), needsBackup(since('2026-
 eq([needsBackup(since('2026-01-01'), '2026-12-02', '2026-12-15'), needsBackup(since('2026-01-01'), '2026-12-01', '2026-12-15')], [false, true]);
 eq([needsBackup(since('2026-12-10'), '2026-11-01', '2026-12-15'), needsBackup([], '2026-11-01', '2026-12-15')], [false, false]);
 
+// A week runs from Monday to Sunday, also over a new year.
+eq(['2026-12-27', '2026-12-28', '2027-01-03', '2027-01-04'].map(d => ticksInWeek({ ...trip[0], done: ['2026-12-27', '2026-12-28', '2027-01-03'] }, d)), [1, 2, 2, 0]);
+
 // A timer: only the clock on the wall counts, a pause keeps what is left, and it ticks the day it was started, once.
 const sit = { ...create({ name: 'Sit', stat: 'WIS', days: EVERY_DAY, minutes: 10 }, 's', '2026-12-15') }, clock = { id: 's', day: '2026-12-15', left: 600_000, since: 1000 };
 eq([1000, 61_000, 601_000, 9e12, 0].map(t => timeLeft(clock, t)), [600_000, 540_000, 0, 0, 600_000]); // the last one: a phone clock set back
@@ -310,13 +313,17 @@ eq(edit(sit, { name: 'Sit', stat: 'WIS', days: EVERY_DAY }, '2026-12-16').minute
 eq(['Meditate 10 minutes', 'Study for an hour', 'Half an hour of piano', 'Run 30min', '1.5 hours of code', 'Read 10 pages', 'A mindful walk', 'Walk 5 miles', 'Sleep 20 hours'].map(minutesIn), [10, 60, 30, 30, 90, undefined, undefined, undefined, undefined]);
 eq(PRESETS.filter(p => p.minutes !== minutesIn(p.name)), []);
 
-// Everything has a picture, and each one is drawn: dots in the middle of the page, and eyes to see in the dark.
-const figures = { ...FOES, ...YOU, ...FRIENDS };
+// Everything has a picture with eyes in it, and no shape has a hole in its numbers.
+const figures = { ...FOES, ...YOU, ...FRIENDS }, sound = (marks: { d: string }[]) => marks.length > 2 && marks.every(m => !/NaN|undefined|Infinity/.test(m.d));
 eq([...BOSSES.map(x => x.name), 'owl', 'Novice', ...Object.values(CLASSES), ...PETS].filter(x => !Object.hasOwn(figures, x)), []);
-eq(Object.entries(figures).filter(([, f]) => f.some(part => part.at.length < 3 || part.at.some(([x, y]) => !Number.isFinite(x + y))) || sample(f, 40).length < 200 || !sample(f, 40).some(d => d.part === 'eye')).map(([n]) => n), []);
-eq(['potion', 'token', 'scroll', 'bomb'].filter(x => !Object.hasOwn(ITEM_ART, x)), []);
-eq(Object.entries(ITEM_ART).filter(([, p]) => p.rows.some(r => r.length !== p.rows[0].length || [...r].some(c => c !== '.' && !(c in p.ink)))).map(([n]) => n), []);
-eq(Object.entries(ICONS).filter(([, s]) => !/^([.#]{11}\s+){10}[.#]{11}$/.test(s.trim())).map(([n]) => n), []); // 11 by 11
+eq(Object.entries(figures).filter(([, f]) => f.some(part => part.at.length < 3) || !f.some(part => part.part === 'eye')).map(([n]) => n), []);
+eq([...Object.keys(FOES).map(n => foe(n, 236, 1)), ...Object.keys(YOU).map(n => hero(n, 168, '#ffb547')), ...Object.keys(FRIENDS).map(n => friend(n, 56))].map(sound).includes(false), false);
+eq(PRESETS.filter(p => !Object.hasOwn(ICONS, guess(p.name).icon)), []);
+// The land at every hour, on a narrow and on a wide page. The last hill covers the lower edge everywhere, because the page goes on below it.
+eq(Array.from({ length: 24 }, (_, h) => h).filter(h => !PHASES.includes(phaseAt(h)) || ![[-20, 410], [-500, 900]].every(([a, b]) => sound([...sky(phaseAt(h), h, a, b, 380), ...camp(phaseAt(h), a, b, 380), ...meadow(phaseAt(h), a, b, 380)]))), []);
+eq([0, 5, 9, 17, 21].map(phaseAt), ['night', 'dawn', 'day', 'dusk', 'night']);
+eq(Array.from({ length: 300 }, (_, i) => ground(i * 5 - 500, 380)).filter(y => y < 310 || y > 354), []);
+eq([...[0, 0.4, 1].map(open => flower(200, 300, 40, 12, '#ffb547', open)), ...[1, 7, 8, 50, 400].map(l => tree(286, 300, l, '#ffb547'))].map(sound).includes(false), false);
 
 // Making and changing a habit: a done day stays done, a new goal only moves today, and the past keeps its days off.
 const wed = '2026-12-16', draft = { name: 'Water', stat: 'VIT' as const, icon: 'drop', days: [0, 1, 2, 3, 4, 5, 6] };

@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native';
-import { Pic } from '../dots';
 import {
   addDays, countOn, type Draft, EVERY_DAY, exercises, type Game, type Habit, history, isDue, isMinutes, isPaused, liftText, rate, slipped, span, STAT_KEYS, STATS, type Stat, stops, weekday,
 } from '../habits';
 import { dateText, DAY_NAMES, dayName, tr } from '../lang';
-import { guess, minutesIn, PICKS, type Preset } from '../presets';
-import { C, F, onPaint, statHint } from '../theme';
+import { Badge, Icon } from '../pics';
+import { guess, ICONS, minutesIn, PICKS, type Preset } from '../presets';
+import { C, F, HUE, onPaint, statHint } from '../theme';
 import { Button, Chip, Days, Field, plural, RoundButton, Sheet, Trend, ts } from '../ui';
 import { schedule } from './Habits';
 
@@ -30,7 +30,7 @@ export function HabitSheet({ habit: h, game, today, onDay, onLog, onTimer, onEdi
     <Sheet
       title={h.name}
       onClose={onClose}
-      left={<Pic name={h.icon ?? guess(h.name).icon} size={40} />}
+      left={<Badge name={h.icon ?? guess(h.name).icon} color={HUE[h.stat]} />}
       right={<RoundButton icon="pencil" label={tr`Edit ${h.name}`} onPress={onEdit} />}
     >
       {close => (
@@ -149,7 +149,7 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
     close();
   };
   return (
-    <Sheet title={habit ? tr('Edit habit') : tr('New habit')} onClose={onClose} onOpen={() => !habit && field.current?.focus()} left={<Pic name={mine} size={40} />}>
+    <Sheet title={habit ? tr('Edit habit') : tr('New habit')} onClose={onClose} onOpen={() => !habit && field.current?.focus()} left={<Badge name={mine} color={HUE[trains]} />}>
       {close => (
         <View style={s.form}>
           <TextInput
@@ -218,15 +218,15 @@ export function Editor({ habit, ideas, first, last, onSave, onMove, onRemove, on
 
           <Field label={tr('What does it train?')} hint={tr`${tr(STATS[trains])} suits ${statHint(trains)}.`}>
             <View style={s.chips} accessibilityRole="radiogroup">
-              {STAT_KEYS.map(k => <Chip key={k} label={tr(STATS[k])} on={trains === k} onPress={() => setStat(k)} />)}
+              {STAT_KEYS.map(k => <Chip key={k} label={tr(STATS[k])} tone={HUE[k]} on={trains === k} onPress={() => setStat(k)} />)}
             </View>
           </Field>
 
           <Field label={tr('Icon')}>
             <View style={s.icons} accessibilityRole="radiogroup">
               {PICKS.map(k => (
-                <Pressable key={k} onPress={() => setIcon(k)} style={[s.icon, k === mine && s.iconOn]} accessibilityRole="radio" aria-checked={k === mine} accessibilityLabel={tr(k)}>
-                  <Pic name={k} size={30} color={k === mine ? C.bg : C.ink2} />
+                <Pressable key={k} onPress={() => setIcon(k)} style={[s.icon, k === mine && { backgroundColor: HUE[trains] }]} accessibilityRole="radio" aria-checked={k === mine} accessibilityLabel={tr(k)}>
+                  <Icon name={ICONS[k]} size={25} color={k === mine ? C.bg : C.ink2} />
                 </Pressable>
               ))}
             </View>
@@ -264,7 +264,7 @@ const makeStyles = () => StyleSheet.create({
   facts: { flexDirection: 'row', marginTop: 20, marginBottom: 18 },
   fact: { flex: 1, alignItems: 'center', gap: 2 },
   log: { marginBottom: 14 },
-  lift: { borderBottomWidth: 2, borderColor: C.line },
+  lift: { borderBottomWidth: 1, borderColor: C.line },
   liftTop: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 62, paddingVertical: 8 },
   past: { flexDirection: 'row', gap: 12, paddingBottom: 10 },
   when: { width: 52 },
@@ -272,9 +272,9 @@ const makeStyles = () => StyleSheet.create({
   monthHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 6 },
   cell: { width: `${100 / 7}%`, alignItems: 'center', justifyContent: 'center', paddingVertical: 2 },
-  day: { width: 38, height: 40, alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-12deg' }] },
+  day: { width: 38, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
   dayDue: { backgroundColor: C.raised },
-  daySome: { borderWidth: 2, borderColor: C.led },
+  daySome: { borderWidth: 2, borderColor: C.leaf },
   dayOn: { backgroundColor: C.led },
   dayNow: { borderWidth: 2, borderColor: C.ink },
   daySlip: { borderWidth: 2, borderColor: C.red },
@@ -290,8 +290,7 @@ const makeStyles = () => StyleSheet.create({
   goal: { width: 104 },
   unit: { flex: 1, minWidth: 0 },
   icons: { flexDirection: 'row', flexWrap: 'wrap' },
-  icon: { width: `${100 / 6}%`, height: 54, alignItems: 'center', justifyContent: 'center' },
-  iconOn: { backgroundColor: C.ink },
+  icon: { width: `${100 / 6}%`, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   delete: { flex: 1, height: 44 },
 });
 let s = makeStyles();

@@ -1,4 +1,4 @@
-// Everything the app draws as figures: the bosses, you, your companion and the owl of the shop, as flat facets that turn into dots.
+// Everything the app draws as figures: the bosses, you, your companion and the owl of the shop, cut from flat facets like folded paper.
 // Plain functions with no React in them, so the web's canvas, a phone's SVG and the tests all use the same picture.
 
 // A facet a line: how light it is (0 to 255) or which part it is, then its corners. A corner with a + moves when the mouth opens.
@@ -433,29 +433,6 @@ export const FRIENDS: Record<string, Facet[]> = {
   `),
 };
 
-type Dot = { x: number; y: number; light: number; part: Part; edge: boolean };
-// A figure as a grid of dots, `cols` across; the last facet over a spot wins. `x` and `y` count dots, light goes from 0 to 1.
-export function sample(figure: Facet[], cols: number, high = 1.18, open = 0): Dot[] {
-  const rows = Math.round(cols * high), k = cols / 100, cells: (Facet | undefined)[] = Array(cols * rows);
-  for (const f of figure) {
-    const at = f.at.map(([x, y, moves]) => [x * k, (y + (moves ? open : 0)) * k]);
-    for (let y = 0; y < rows; y++) {
-      const line = y + 0.5, cuts: number[] = [];
-      at.forEach(([x0, y0], i) => {
-        const [x1, y1] = at[(i + 1) % at.length];
-        if (y0 <= line !== y1 <= line) cuts.push(x0 + ((line - y0) / (y1 - y0)) * (x1 - x0));
-      });
-      cuts.sort((a, b) => a - b);
-      for (let i = 0; i < cuts.length; i += 2) for (let x = Math.max(0, Math.ceil(cuts[i] - 0.5)); x < Math.min(cols, cuts[i + 1] - 0.5); x++) cells[y * cols + x] = f;
-    }
-  }
-  const has = (x: number, y: number) => x >= 0 && x < cols && y >= 0 && (y >= rows || !!cells[y * cols + x]);
-  return cells.flatMap((f, i) => {
-    const x = i % cols, y = Math.floor(i / cols);
-    return f ? [{ x, y, light: f.light / 255, part: f.part, edge: !(has(x + 1, y) && has(x - 1, y) && has(x, y + 1) && has(x, y - 1)) }] : [];
-  });
-}
-
 export type Mark = { d: string; fill?: string; stroke?: string; width?: number };
 const mixed = new Map<string, string>();
 // `a` faded towards `b` (black unless given): k = 1 keeps it.
@@ -464,112 +441,47 @@ export const mix = (a: string, k: number, b = '#000000') => {
   if (!mixed.has(key)) mixed.set(key, `#${[1, 3, 5].map(i => Math.round(at(a, i) * k + at(b, i) * (1 - k)).toString(16).padStart(2, '0')).join('')}`);
   return mixed.get(key)!;
 };
+// Between the colours of a row: 0 is the first, 1 the last. In steps, so that few different ones come out.
+export const ramp = (stops: string[], k: number, steps = 12) => {
+  const v = (Math.round(Math.max(0, Math.min(1, k)) * steps) / steps) * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(v));
+  return mix(stops[i + 1], v - i, stops[i]);
+};
 // The same "random" number for the same seed, so every picture can be drawn again.
 export const rnd = (n: number) => {
   const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return v - Math.floor(v);
 };
-
 const n1 = (v: number) => Math.round(v * 10) / 10;
 export const shape = (points: number[][]) => `M${points.map(p => p.map(n1).join(' ')).join('L')}Z`;
-// Round dots, one path for every colour and size: a dot is a line with no length and round ends.
-function dots(list: { x: number; y: number; r: number; color: string }[]): Mark[] {
-  const out = new Map<string, Mark>();
-  for (const { x, y, r, color } of list) {
-    const width = Math.round(r * 5) / 2.5, mark = out.get(color + width) ?? { d: '', stroke: color, width };
-    if (!width) continue;
-    mark.d += `M${n1(x)} ${n1(y)}h.01`;
-    out.set(color + width, mark);
-  }
-  return [...out.values()];
-}
-// Whole cells as one flat shape, a run at a time; `grow` makes it a little larger all round.
-const blocks = (cells: Dot[], q: number, color: string, grow = 0): Mark[] => {
-  let d = '';
-  cells.forEach((c, i) => {
-    const prev = cells[i - 1];
-    if (prev && prev.y === c.y && prev.x === c.x - 1) return;
-    let end = i;
-    while (cells[end + 1]?.y === c.y && cells[end + 1].x === cells[end].x + 1) end++;
-    d += `M${n1(c.x * q)} ${n1(c.y * q)}h${n1((end - i + 1) * q)}v${n1(q)}h${n1((i - end - 1) * q)}z`;
-  });
-  return d ? [{ d, fill: color, stroke: color, width: 2 * grow + 0.6 }] : [];
-};
+export const round = (x: number, y: number, r: number) => `M${n1(x - r)} ${n1(y)}a${n1(r)} ${n1(r)} 0 1 0 ${n1(2 * r)} 0a${n1(r)} ${n1(r)} 0 1 0 ${n1(-2 * r)} 0z`;
 
-// Two skins for the same picture. Ink: black, white and one red. Colour: dots of light, amber (or the colour you bought) against the boss's own.
-export const RED = '#ff1f2d', PINK = '#ff2e63';
+const NIGHT = '#15123a', GLOW = '#fff3a3', MOUTH = '#ff5c7a';
 const HUES: Record<string, string> = {
-  'Stone Golem': '#2fb4c4', 'Swamp Hydra': '#2fd072', 'Night Wolf': '#6258e0', 'Rust Knight': '#ff6a2d', 'Ash Drake': '#f0344f',
-  'Dune Serpent': '#e8b93c', 'Storm Harpy': '#5b8dff', 'Bog Troll': '#93c43a', 'Gloom Eye': '#e14bb8', 'Chest Mimic': '#d08045', owl: '#6258e0',
+  'Stone Golem': '#2fb4c4', 'Swamp Hydra': '#2fd072', 'Night Wolf': '#7b6cf6', 'Rust Knight': '#ff7a3d', 'Ash Drake': '#f4475f',
+  'Dune Serpent': '#eebf3f', 'Storm Harpy': '#5b9dff', 'Bog Troll': '#98c93c', 'Gloom Eye': '#e65bc0', 'Chest Mimic': '#d98a4b', owl: '#8a6cf0',
+  slime: '#3fd6a0', cat: '#8f86b8', dragon: '#ff7a5c',
 };
-export const hue = (foe = '') => HUES[foe] ?? '#6258e0';
-const ramp = (stops: string[], light: number) => {
-  const v = Math.round(Math.min(1, light) * 12) / 12 * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(v));
-  return mix(stops[i + 1], v - i, stops[i]);
-};
-
-// A figure on black, `wide` across. `cols` is how fine its dots are.
-export function foe(name: string, wide: number, { hot, open = 0, cols = hot ? 56 : 80 }: { hot?: boolean; open?: number; cols?: number } = {}): Mark[] {
-  const cells = sample(FOES[name] ?? FOES['Night Wolf'], cols, 1.18, open * 5), q = wide / cols, base = hue(name), eyes = cells.filter(c => c.part === 'eye');
-  const at = (c: Dot, r: number, color: string) => ({ x: (c.x + 0.5) * q, y: (c.y + 0.5) * q, r: r * q, color });
-  if (hot) {
-    const stops = [mix(base, 0.18), mix(base, 0.5), base, mix(base, 0.45, '#ffffff'), '#ffffff'];
-    return [...dots(eyes.map(c => at(c, 1.3, 'rgba(255,230,0,0.2)'))), ...dots(cells.map(c => at(c, 0.48, c.part === 'eye' ? '#fff27a' : c.part === 'red' ? PINK : ramp(stops, c.light))))];
-  }
+export const hue = (name: string) => HUES[name] ?? '#7b6cf6';
+// A figure `wide` across: a dark rim that lifts it off the sky, its facets from dark to light, and eyes that glow. `open` is how far its mouth is.
+export function figure(list: Facet[], wide: number, stops: string[], { cape, open = 0, rim = NIGHT }: { cape?: string; open?: number; rim?: string } = {}): Mark[] {
+  const k = wide / 100, all = list.map(f => ({ ...f, d: shape(f.at.map(([x, y, moves]) => [x * k, (y + (moves ? open * 5 : 0)) * k])) }));
+  const color = (f: Facet) => (f.part === 'eye' ? GLOW : f.part === 'red' ? MOUTH : f.part === 'cape' ? cape ?? ramp(stops, 0.5) : ramp(stops, f.light / 255));
   return [
-    ...blocks(cells, q, '#000000', 1),
-    ...dots(cells.filter(c => c.part !== 'eye').map(c => at(c, c.edge ? 0.66 : c.part === 'red' ? 0.3 : Math.min(0.8, 0.13 + c.light * 1.05), '#ffffff'))),
-    ...blocks(eyes, q, RED),
+    { d: all.map(f => f.d).join(''), fill: rim, stroke: rim, width: 5 * k },
+    ...all.map(f => ({ d: f.d, fill: color(f), stroke: color(f), width: 0.6 })), // the line closes the seam between two facets
+    { d: all.filter(f => f.part === 'eye').map(f => f.d).join(''), fill: GLOW, stroke: 'rgba(255,236,130,0.28)', width: 3.4 * k },
   ];
 }
+const tones = (base: string) => [mix(base, 0.14, NIGHT), mix(base, 0.5, NIGHT), mix(base, 0.92, NIGHT), mix(base, 0.62, '#ffffff'), '#ffffff'];
+export const foe = (name: string, wide: number, open = 0) => figure(FOES[name] ?? FOES['Night Wolf'], wide, tones(hue(name)), { open });
+export const friend = (name: string, wide: number) => figure(FRIENDS[name], wide, tones(hue(name)));
+// You, in a dark hood; the collar has the colour of your rank, or your own.
+export const hero = (look: string, wide: number, cape: string) => figure(YOU[look] ?? YOU.Novice, wide, ['#120f33', '#2e2c6b', '#5157b4', '#dcdcff'], { cape });
 // Its bare shape: the flash when a blow lands, or a boss you haven't met, of which you only see the eyes.
-export const shadow = (name: string, wide: number, color: string, eyes = '', cols = 80): Mark[] => {
-  const cells = sample(FOES[name] ?? FOES['Night Wolf'], cols, 1.18, eyes ? 0 : 5);
-  return [...blocks(cells, wide / cols, color), ...(eyes ? blocks(cells.filter(c => c.part === 'eye'), wide / cols, eyes) : [])];
+export const shadow = (name: string, wide: number, color: string, eyes = ''): Mark[] => {
+  const k = wide / 100, d = (part?: Part) => (FOES[name] ?? FOES['Night Wolf']).filter(f => !part || f.part === part).map(f => shape(f.at.map(([x, y]) => [x * k, y * k]))).join('');
+  return [{ d: d(), fill: color, stroke: color, width: 2 * k }, ...(eyes ? [{ d: d('eye'), fill: eyes }] : [])];
 };
-// A figure on white paper: you, or a friend. In colour it is lit by `led`, and the collar has the colour of your rank.
-export function pal(figure: Facet[], wide: number, high: number, { led, cape, cols = led ? 52 : 74 }: { led?: string; cape?: string; cols?: number } = {}): Mark[] {
-  const cells = sample(figure, cols, high), q = wide / cols, at = (c: Dot, r: number, color: string) => ({ x: (c.x + 0.5) * q, y: (c.y + 0.5) * q, r: r * q, color });
-  const light = (c: Dot) => (c.part === 'cape' ? 0.33 : c.light);
-  if (led) {
-    const stops = ['#0c0700', mix(led, 0.22), mix(led, 0.46), '#fff0cd'];
-    return dots(cells.map(c => at(c, 0.52, c.part === 'eye' ? '#ffffff' : c.part === 'red' ? PINK : c.part === 'cape' && cape ? mix(cape, 0.85) : ramp(stops, light(c)))));
-  }
-  return [
-    ...blocks(cells, q, '#ffffff', 1.4),
-    ...dots(cells.filter(c => c.part === '' || c.part === 'cape').map(c => at(c, c.edge ? 0.8 : (1 - Math.min(1, light(c) * 1.7)) * 0.82, '#000000'))),
-    ...blocks(cells.filter(c => c.part === 'red'), q, RED),
-  ];
-}
-
-// Where everything stands on a page 390 wide, and where your side of it ends.
-export const FOE = { x: 122, y: 60, w: 280, h: 332 }, ME = { x: -54, y: 26, w: 300, h: 440 }, PET = { x: -4, y: 214, w: 76, h: 76 };
-export const cut = (y: number, shift = 0) => 236 + shift - y * 0.42;
-// Speed lines towards the spot where blows land.
-export const AIM = { x: 262, y: 210 };
-const rays = (seed: number, color: string, count: number, near: number): Mark => ({
-  fill: color,
-  d: Array.from({ length: count }, (_, i) => {
-    const a = (i / count) * 2 * Math.PI + rnd(i * seed) * 0.06, r = near + rnd(i * seed + 9) * 90, w = 0.002 + rnd(i * seed + 77) * 0.012;
-    return shape([[a, r], [a - w, 900], [a + w, 900]].map(([b, len]) => [AIM.x + Math.cos(b) * len, AIM.y + Math.sin(b) * len]));
-  }).join(''),
-});
-type Area = { x: number; y: number; w: number; h: number };
-const flat = ({ x, y, w, h }: Area, fill: string): Mark => ({ d: `M${x} ${y}h${w}v${h}h${-w}z`, fill });
-const field = ({ x, y, w, h }: Area, r: number, color: string) =>
-  dots(Array.from({ length: Math.ceil(w / 5) * Math.ceil(h / 5) }, (_, i) => ({ x: x + (i % Math.ceil(w / 5)) * 5 + 2.5, y: y + Math.floor(i / Math.ceil(w / 5)) * 5 + 2.5, r, color })));
-// Your side of the page, and the boss's.
-export function paper(area: Area, seed: number, led = ''): Mark[] {
-  if (led) return [flat(area, led), ...field(area, 1.1, mix(led, 0.86))];
-  const cols = Math.ceil(area.w / 5), shade = Array.from({ length: cols * 95 }, (_, i) => ({ i: i % cols, j: Math.floor(i / cols) }));
-  return [
-    flat(area, '#ffffff'),
-    ...dots(shade.map(({ i, j }) => ({ x: area.x + i * 5 + (j % 2) * 2.5, y: area.y + j * 5, r: Math.max(0, (j - 34) / 60) * 1.9, color: '#000000' }))),
-    rays(seed + 3, '#000000', 90, 200),
-  ];
-}
-export const dark = (area: Area, seed: number, name = '', hot = false): Mark[] =>
-  hot ? [flat(area, '#0b0a12'), ...field(area, 1.2, mix(hue(name), 0.2)), rays(seed, mix(hue(name), 0.75), 70, 190)] : [flat(area, '#000000'), rays(seed, '#ffffff', 110, 175)];
 
 // Three claws tear along a line; `to` is how far they are (0 to 1).
 export function claw(x0: number, y0: number, x1: number, y1: number, w: number, seed: number, to = 1) {
@@ -582,14 +494,9 @@ export function claw(x0: number, y0: number, x1: number, y1: number, w: number, 
   }
   return shape([...up, ...down]);
 }
-// The burst where a blow lands. Large, it is how the colour comes in.
+// The burst where a blow lands.
 export const star = (x: number, y: number, r: number, seed: number) =>
   shape(Array.from({ length: 26 }, (_, i) => {
     const a = (i / 26) * 2 * Math.PI + 0.2, q = r * (i % 2 ? 0.42 : 0.75 + rnd(i + seed) * 0.5);
     return [x + Math.cos(a) * q, y + Math.sin(a) * q];
   }));
-// The sounds a manga writes next to a blow: "don!!" and "zan". Strokes on a field 100 wide, one sign under the other.
-const SIGNS = {
-  do: 'M36 6V94M36 42L74 62M64 10L72 27M84 4L92 21', n: 'M12 24L36 40M12 90L52 78L88 28', za: 'M6 36H94M30 12V62M68 12V54L36 94M82 0L88 15M96 -2L102 13', bang: 'M34 4L31 64M31 80V94M66 4L63 64M63 80V94',
-};
-export const NOISE = { don: [SIGNS.do, SIGNS.n, SIGNS.bang], zan: [SIGNS.za, SIGNS.n] };

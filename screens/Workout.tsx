@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { Pic } from '../dots';
+import { Badge } from '../pics';
 import { beats, exercises, type Habit, isKg, isReps, type Lift, liftText, topSet } from '../habits';
 import { dateText, tr } from '../lang';
 import { guess, LIFTS } from '../presets';
-import { C, F, onPaint } from '../theme';
+import { C, F, HUE, onPaint } from '../theme';
 import { Button, Chip, Field, plural, RoundButton, Sheet, ts } from '../ui';
 
 const same = (a: string) => (b: string) => a.toLowerCase() === b.toLowerCase();
@@ -25,7 +25,7 @@ export function Workout({ habit: h, day, today, onSets, onDone, onClose }: Props
     setOwn('');
   };
   return (
-    <Sheet title={h.name} onClose={onClose} left={<Pic name={h.icon ?? guess(h.name).icon} size={40} />}>
+    <Sheet title={h.name} onClose={onClose} left={<Badge name={h.icon ?? guess(h.name).icon} color={HUE[h.stat]} />}>
       {close => (
         <View style={s.form}>
           <Text style={ts.body}>{day === today ? tr('Add each set when you have done it. It is saved right away.') : tr`What you did on ${dateText(day)}.`}</Text>

@@ -54,7 +54,10 @@ export const isDay = (v: unknown): v is string =>
 
 const planOn = (h: Habit, day: string): Plan => h.was?.find(w => day < w.to) ?? h;
 export const timesOn = (h: Habit, day: string) => planOn(h, day).times;
-export const ticksInWeek = (h: Habit, day: string) => h.done.filter(d => mondayOf(d) === mondayOf(day)).length;
+export const ticksInWeek = (h: Habit, day: string) => {
+  const from = mondayOf(day), to = addDays(from, 7);
+  return h.done.filter(d => from <= d && d < to).length;
+};
 const fits = (days: number[] | undefined, day: string) => !days || days.includes(weekday(day));
 export const isPaused = (h: Habit, day: string) => !!h.paused?.some(b => b.from <= day && (!b.to || day < b.to));
 // Whether this is a day on which a habit to stop counts by itself.

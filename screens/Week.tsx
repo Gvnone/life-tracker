@@ -27,7 +27,7 @@ export function Week({ last, onLast, week, onShare, onClose }: Props) {
             </View>
           )}
           <View style={s.picture}>
-            {!!made?.url && <Image source={{ uri: made.url }} style={s.fill} accessibilityLabel={tr('A picture with your hero, the boss, a block for every day and the XP you earned. It doesn’t name your habits.')} />}
+            {!!made?.url && <Image source={{ uri: made.url }} style={s.fill} accessibilityLabel={tr('A picture with your hero, the boss, a flower for every day and the XP you earned. It doesn’t name your habits.')} />}
           </View>
           <Button icon={touch ? 'share-outline' : 'download-outline'} label={touch ? tr('Share') : tr('Save the picture')} disabled={!made} onPress={() => made && onShare(made.file)} />
         </View>
@@ -40,6 +40,6 @@ const s = StyleSheet.create({
   all: { gap: 16 },
   chips: { flexDirection: 'row', gap: 8 },
   chip: { flex: 1 },
-  picture: { width: '100%', maxWidth: 330, aspectRatio: 3 / 4, alignSelf: 'center', borderWidth: 2, borderColor: '#5a5a63', backgroundColor: '#000000' },
+  picture: { width: '100%', maxWidth: 330, aspectRatio: 3 / 4, alignSelf: 'center', borderRadius: 20, overflow: 'hidden', backgroundColor: '#23265c' },
   fill: { width: '100%', height: '100%' },
 });

@@ -1,8 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Foe, Pic } from '../dots';
+import { Badge, Foe } from '../pics';
 import { BADGES, BONUS, BOSSES, CLASS_LEVEL, type Game, STAT_KEYS, STATS, statLevel, ticksFor } from '../habits';
 import { tr } from '../lang';
-import { C, F, onPaint } from '../theme';
+import { C, F, HUE, onPaint, STAT_ICON } from '../theme';
 import { cap, Head, low, plural, RoundButton, Row, Screen, Slab, spot, ts } from '../ui';
 
 // You: your class and stats, the badges you earned, and every boss you met.
@@ -32,7 +32,7 @@ export function Hero({ game, onSettings }: { game: Game; onSettings: () => void 
         {STAT_KEYS.map(k => {
           const level = statLevel(game.stats[k]), from = ticksFor(level), to = ticksFor(level + 1), left = to - game.stats[k], now = game.bonus[k], then = game.tomorrow[k];
           const text = then > now ? tr`${BONUS[k].says(then)}, from tomorrow` : now ? BONUS[k].says(now) : tr`At level 1: ${low(BONUS[k].says(BONUS[k].per))}`, way = tr`${plural(left, 'tick')} to level ${level + 1}`;
-          return <Slab key={k} title={tr(STATS[k])} text={text} k={(game.stats[k] - from) / (to - from)} right={String(level)} label={`${tr(STATS[k])}. ${tr`Level ${level}`}. ${text}. ${way}`} />;
+          return <Slab key={k} title={tr(STATS[k])} text={text} color={HUE[k]} icon={STAT_ICON[k]} k={(game.stats[k] - from) / (to - from)} right={String(level)} label={`${tr(STATS[k])}. ${tr`Level ${level}`}. ${text}. ${way}`} />;
         })}
       </View>
 
@@ -57,7 +57,7 @@ export function Hero({ game, onSettings }: { game: Game; onSettings: () => void 
         return (
           <Row
             key={b.name}
-            art={<Pic name="trophy" color={got ? C.led : C.line2} size={30} />}
+            art={<Badge name="trophy" color={got ? C.led : C.line2} />}
             title={tr(b.name)}
             text={tr(b.how)}
             quiet={!got}
@@ -75,7 +75,7 @@ const makeStyles = () => StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   stats: { marginTop: 18 },
   foe: { fontFamily: F.big, fontSize: 14, lineHeight: 19, color: C.ink },
-  bosses: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18, paddingTop: 6 },
+  bosses: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 20, paddingVertical: 18, borderRadius: 20, backgroundColor: C.raised },
   boss: { width: '33.33%', alignItems: 'center', gap: 2 },
   count: { fontFamily: F.semi, fontSize: 14, color: C.ink2 },
 });

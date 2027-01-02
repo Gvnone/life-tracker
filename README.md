@@ -2,9 +2,9 @@
 
 [![test](https://github.com/Gvnone/life-tracker/actions/workflows/test.yml/badge.svg)](https://github.com/Gvnone/life-tracker/actions/workflows/test.yml)
 
-A habit tracker for your phone that plays like a role-playing game. You are the hooded fighter on the left: every habit you tick is a blow against the boss of the week, and every one you skip costs you HP at midnight. It looks like a fighting game drawn in manga ink, and every blow bursts into colour. Built with Expo and React Native in TypeScript, with no account and no server.
+A habit tracker for your phone that plays like a role-playing game. You are the hooded fighter on the left: every habit you tick is a blow against the boss of the week, and every one you skip costs you HP at midnight. It all happens on a steppe under a sky that follows your clock, from sunrise to night, where every habit of the day is a flower that opens when you do it. Built with Expo and React Native in TypeScript, with no account and no server.
 
-![The fight in black ink, the same fight in colour as a blow lands, how your habits are going, your hero, and the shop](docs/screens.png)
+![The fight at dusk, a cleared day in the morning, how your habits are going, your hero with the tree that grows with the level, and the shop](docs/screens.png)
 
 ## How it plays
 
@@ -23,9 +23,9 @@ A habit tracker for your phone that plays like a role-playing game. You are the 
 - **Workouts:** log sets, reps and weight as you go, with last time's numbers filled in. Finishing ticks the habit, a personal best hits the boss twice as hard, and every exercise shows its best and how it went over time.
 - **A timer:** "Meditate 10 minutes" counts down in big numbers, rings a bell and ticks itself. The time goes on while the phone is locked or the app is closed.
 - **Life happens:** ill or on holiday? Take a break from everything, also afterwards, and no streak is lost. Or pause one habit for a while. Finish one you are done with and it leaves your list but keeps its XP. Forgot to tick something? Pick the day and fill it in.
-- **How it is going:** a dot of ink for every day of the last year, your last 30 days against the 30 before, your best and hardest weekday, and a calendar for every habit.
+- **How it is going:** a flower for every day of the last year on which you finished everything, your last 30 days against the 30 before, your best and hardest weekday, and a calendar for every habit.
 - **Reports:** last week on your first visit of a new one, or what happened while you were away.
-- **A picture to share:** your week as a manga page, with your hero, the boss, a block for every day and the XP it brought. It never names your habits (web version only).
+- **A picture to share:** your week with your hero, the boss, a flower for every day and the XP it brought. It never names your habits (web version only).
 - **Evening reminder:** a notification at the hour you pick, only on evenings when something is still open. In the web version a small server sends it; it never sees your habits.
 - **A tour:** after your first habit, a short walk through every tab points out what everything does. Settings shows it again.
 - **Backups:** everything lives on the phone only. Settings saves it as a text file and loads it again, also on another phone (in Expo Go: as text through the share menu). The weekly report asks for a new one when the last is two weeks old.
@@ -53,8 +53,8 @@ npx expo serve
 ## How it is built
 
 - **The whole game is worked out from the ticked days and the purchases**, oldest first, every time something changes ([habits.ts](habits.ts)). Apart from your settings nothing else is saved, so unticking a day takes back exactly what it gave.
-- **The fight has no image files.** The hero, the ten bosses and the companions are flat shapes in code, which are turned into halftone dots when they are drawn: black and white for ink, or a boss's own colours ([ink.ts](ink.ts)). One function of time draws the whole scene on a canvas ([stage.tsx](stage.tsx)), and the picture of your week uses the same one ([poster.ts](poster.ts)). The small icons are typed as text ([art.ts](art.ts)).
-- **Ink at rest, colour for a second:** after each blow the page goes still again and is drawn only twice a second, which is easy on the battery.
+- **The fight has no image files.** The hero, the ten bosses and the companions are flat shapes in code ([figures.ts](figures.ts)), and so are the sky, the mountains, the flowers and the tree ([land.ts](land.ts)). One function of time draws the whole scene on a canvas ([stage.tsx](stage.tsx)), and the picture of your week uses the same one ([poster.ts](poster.ts)).
+- **Fast, and then still:** everything that keeps its shape is drawn once and then only moved. A few seconds after the last tap the wind drops and nothing is drawn any more, which is easy on the battery.
 - **The sounds, the app icon and the picture for shared links come from small scripts** without extra packages: `node assets/sfx/make.mjs` and `node assets/icons.mjs` make them again (the second one draws with Google Chrome on a Mac).
 - **English is the key:** the texts stand in the code as `` tr`…` `` and [mn.ts](mn.ts) holds the Mongolian for each. A test reads the code and fails when a text has no translation, or a translation no text ([lang.test.mjs](lang.test.mjs)).
 - **The web version works offline** through a small service worker ([public/sw.js](public/sw.js)); after each build, [offline.mjs](offline.mjs) tells it which files to keep.

@@ -1,7 +1,13 @@
 // What a habit is about, guessed from its name, and some habits to start with.
-import type { IconArt } from './art';
 import { isMinutes, type Stat } from './habits.ts';
 import { tr } from './lang.ts';
+
+// The icons a habit can have, by the names in the save, and their glyphs in Ionicons.
+export const ICONS = {
+  star: 'star', dumbbell: 'barbell', shoe: 'walk', ball: 'football', bike: 'bicycle', heart: 'heart', drop: 'water', apple: 'nutrition', moon: 'moon', sun: 'sunny', tooth: 'happy', pill: 'medkit',
+  book: 'book', bulb: 'bulb', code: 'code-slash', chat: 'chatbubbles', pen: 'pencil', music: 'musical-notes', brush: 'color-palette', calm: 'leaf', phone: 'phone-portrait', home: 'home', coin: 'wallet', flame: 'flame',
+} as const;
+export type IconArt = keyof typeof ICONS;
 
 // The first match wins, so the more telling words come first. The Mongolian ones are how a word starts, because \b only knows Latin letters.
 const GUESSES: [words: RegExp, mongolian: string, icon: IconArt, stat: Stat][] = [
@@ -48,11 +54,7 @@ export function minutesIn(name: string) {
   return isMinutes(all) ? all : undefined;
 }
 
-// The icons to choose from for a habit; the rest of the set belongs to the app itself.
-export const PICKS: IconArt[] = [
-  'star', 'dumbbell', 'shoe', 'ball', 'bike', 'heart', 'drop', 'apple', 'moon', 'sun', 'tooth', 'pill', 'book', 'bulb', 'code', 'chat', 'pen', 'music',
-  'brush', 'calm', 'phone', 'home', 'coin', 'flame',
-];
+export const PICKS = Object.keys(ICONS) as IconArt[];
 
 // Exercises to pick from until you have your own.
 export const LIFTS = ['Squat', 'Bench press', 'Deadlift', 'Overhead press', 'Barbell row', 'Pull-up', 'Push-up', 'Leg press'];
